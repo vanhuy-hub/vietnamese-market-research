@@ -1,0 +1,507 @@
+"""
+Mục đích:
+    Crawl toàn bộ database và table mà PXWeb NSO cho phép truy cập.
+
+Luồng xử lý:
+    1. GET danh sách database.
+    2. Với từng database, GET danh sách table.
+    3. Với từng table, GET metadata và tính metadata hash.
+    4. Kiểm tra table đã có snapshot hoàn chỉnh với cùng metadata hash chưa.
+    5. Nếu đã hoàn thành thì bỏ qua.
+    6. Nếu chưa, gọi `craweb fetch --transport api-full` để tải toàn bộ JSON-stat bằng REST API.
+    7. Ghi trạng thái thành công/thất bại vào manifest tổng.
+    8. Khi chạy lại, tiếp tục từ table chưa hoàn thành.
+
+Logic lõi:
+    - Resume dựa trên metadata_hash và manifest của từng table.
+    - Một table chỉ được xem là hoàn thành khi:
+        + metadata_hash không thay đổi;
+        + tất cả batch trả HTTP 200;
+        + tất cả file batch vẫn tồn tại.
+    - Lỗi một database/table không làm dừng toàn bộ crawler.
+    - Có delay giữa các table để tránh tạo tải lớn cho NSO.
+
+Thư viện:
+    Standard library:
+        - argparse: nhận tham số dòng lệnh.
+        - json: đọc manifest.
+        - subprocess: gọi command `python -m craweb fetch`.
+        - pathlib: xử lý đường dẫn.
+        - time: delay giữa các table.
+        - sys: lấy đúng Python interpreter hiện tại.
+
+    Project modules:
+        - craweb.client: gọi API catalog/metadata.
+        - craweb.config: đọc cấu hình môi trường.
+        - craweb.storage: slug, hash và lưu manifest atomic.
+
+Input:
+    - Danh sách database từ PXWeb.
+    - Tùy chọn lọc database, giới hạn table và kích thước batch.
+
+Output:
+    - Raw JSON-stat của từng table.
+    - Manifest riêng từng table.
+    - Manifest tổng của lần full crawl.
+
+Lưu ý:
+    - Luồng mặc định dùng REST API với query rỗng và JSON-stat.
+    - `api-batch` và `webform` chỉ được dùng làm fallback.
+    - Hãy chạy --dry-run và --max-tables 1 trước khi crawl full.
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import subprocess
+import sys
+import time
+from pathlib import Path
+from typing import Any
+
+from craweb.client import PxWebClient
+from craweb.config import Settings
+from craweb.storage import SnapshotStore, sha256_json, slugify, utc_stamp
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        description="Crawl toàn bộ dữ liệu PXWeb có resume/checkpoint."
+    )
+
+    parser.add_argument(
+        "--database",
+        action="append",
+        help=(
+            "Chỉ crawl database được chỉ định. "
+            "Có thể truyền nhiều lần. Bỏ qua để crawl tất cả."
+        ),
+    )
+    parser.add_argument(
+        "--max-cells",
+        type=int,
+        default=50_000,
+        help="Số ô tối đa trong mỗi batch.",
+    )
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=3.0,
+        help="Số giây nghỉ giữa hai table.",
+    )
+    parser.add_argument(
+        "--max-tables",
+        type=int,
+        help="Giới hạn tổng số table, dùng cho smoke test.",
+    )
+    parser.add_argument(
+        "--dry-run",
+        action="store_true",
+        help="Chỉ liệt kê table, không tải dữ liệu.",
+    )
+    parser.add_argument(
+        "--no-resume",
+        action="store_true",
+        help="Tải lại table kể cả khi đã có snapshot hoàn chỉnh.",
+    )
+    parser.add_argument(
+        "--transport",
+        choices=("api-full", "api-batch", "webform"),
+        default="api-full",
+        help=(
+            "Cách tải observations. "
+            "Mặc định api-full lấy toàn bộ bảng bằng một request."
+        ),
+    )
+
+    parser.add_argument(
+        "--format",
+        choices=("json-stat", "json-stat2"),
+        default="json-stat",
+        help="Định dạng JSON-stat yêu cầu từ PXWeb.",
+    )
+    return parser
+
+
+def load_json(path: Path) -> dict[str, Any] | None:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8-sig"))
+    except (OSError, json.JSONDecodeError):
+        return None
+
+    return value if isinstance(value, dict) else None
+
+
+def resolve_batch_path(path_value: str) -> Path:
+    """
+    Manifest hiện lưu batch path tương đối với thư mục chạy project.
+    Hàm này cũng hỗ trợ absolute path trong tương lai.
+    """
+    path = Path(path_value)
+
+    if path.is_absolute():
+        return path
+
+    return Path.cwd() / path
+
+
+def find_completed_snapshot(
+    settings: Settings,
+    database_id: str,
+    table_id: str,
+    metadata_hash: str,
+) -> Path | None:
+    """
+    Tìm snapshot mới nhất đã hoàn thành và còn đủ file.
+
+    Không chỉ kiểm tra manifest tồn tại, vì chương trình có thể bị interrupt
+    sau khi manifest/file được tạo một phần.
+    """
+    table_root = (
+        settings.raw_dir
+        / "data"
+        / slugify(database_id)
+        / slugify(table_id)
+    )
+
+    if not table_root.exists():
+        return None
+
+    snapshots = sorted(
+        (path for path in table_root.iterdir() if path.is_dir()),
+        key=lambda path: path.name,
+        reverse=True,
+    )
+
+    for snapshot in snapshots:
+        manifest_path = snapshot / "manifest.json"
+        manifest = load_json(manifest_path)
+
+        if manifest is None:
+            continue
+
+        if manifest.get("metadata_hash") != metadata_hash:
+            continue
+
+        batches = manifest.get("batches")
+
+        if not isinstance(batches, list) or not batches:
+            continue
+
+        if manifest.get("batch_count") != len(batches):
+            continue
+
+        all_batches_valid = True
+
+        for batch in batches:
+            if not isinstance(batch, dict):
+                all_batches_valid = False
+                break
+
+            if batch.get("status_code") != 200:
+                all_batches_valid = False
+                break
+
+            path_value = batch.get("path")
+
+            if not isinstance(path_value, str):
+                all_batches_valid = False
+                break
+
+            if not resolve_batch_path(path_value).is_file():
+                all_batches_valid = False
+                break
+
+        if all_batches_valid:
+            return manifest_path
+
+    return None
+
+def run_table_fetch(
+    database_id: str,
+    table_id: str,
+    max_cells: int,
+    transport: str,
+    response_format: str,
+) -> tuple[bool, str]:
+    """
+    Gọi CLI fetch để crawl một bảng.
+
+    api-full:
+        Gửi query rỗng và tải toàn bộ bảng bằng một request.
+
+    api-batch:
+        Dùng query planner và chia theo max_cells.
+
+    webform:
+        Fallback legacy khi REST API không hoạt động.
+    """
+    command = [
+        sys.executable,
+        "-m",
+        "craweb",
+        "fetch",
+        database_id,
+        table_id,
+        "--transport",
+        transport,
+        "--format",
+        response_format,
+        "--max-cells",
+        str(max_cells),
+    ]
+
+    result = subprocess.run(
+        command,
+        cwd=Path.cwd(),
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+    )
+
+    if result.returncode == 0:
+        return True, result.stdout.strip()
+
+    error_message = (
+        result.stderr.strip()
+        or result.stdout.strip()
+    )
+
+    return False, error_message[-2_000:]
+
+def update_summary(manifest: dict[str, Any]) -> None:
+    table_results = manifest["tables"]
+
+    manifest["summary"] = {
+        "total": len(table_results),
+        "success": sum(
+            item["status"] == "success"
+            for item in table_results
+        ),
+        "skipped": sum(
+            item["status"] == "skipped"
+            for item in table_results
+        ),
+        "failed": sum(
+            item["status"] == "failed"
+            for item in table_results
+        ),
+        "dry_run": sum(
+            item["status"] == "dry_run"
+            for item in table_results
+        ),
+    }
+
+
+def main() -> int:
+    args = build_parser().parse_args()
+
+    if args.max_cells < 1:
+        raise SystemExit("--max-cells phải lớn hơn 0")
+
+    if args.delay < 0:
+        raise SystemExit("--delay không được âm")
+
+    settings = Settings.from_env()
+    client = PxWebClient(settings)
+    store = SnapshotStore(settings.raw_dir)
+
+    run_stamp = utc_stamp()
+    manifest_path = (
+        Path("full-crawl")
+        / run_stamp
+        / "manifest.json"
+    )
+
+    crawl_manifest: dict[str, Any] = {
+        "run_stamp": run_stamp,
+        "status": "running",
+        "configuration": {
+            "databases": args.database,
+            "max_cells": args.max_cells,
+            "delay_seconds": args.delay,
+            "max_tables": args.max_tables,
+            "dry_run": args.dry_run,
+            "resume": not args.no_resume,
+        },
+        "database_errors": [],
+        "tables": [],
+        "summary": {},
+    }
+
+    store.write_json(manifest_path, crawl_manifest)
+
+    selected_databases = set(args.database or [])
+    processed_tables = 0
+    stop_requested = False
+
+    try:
+        databases = client.list_databases()
+
+        for database in databases:
+            if (
+                selected_databases
+                and database.database_id not in selected_databases
+                and database.text not in selected_databases
+            ):
+                continue
+
+            print(f"\nDatabase: {database.database_id}")
+
+            try:
+                tables = client.list_tables(database.database_id)
+            except Exception as error:
+                print(f"  Database error: {error}")
+
+                crawl_manifest["database_errors"].append(
+                    {
+                        "database": database.database_id,
+                        "error": str(error),
+                    }
+                )
+                store.write_json(manifest_path, crawl_manifest)
+                continue
+
+            for table in tables:
+                if (
+                    args.max_tables is not None
+                    and processed_tables >= args.max_tables
+                ):
+                    stop_requested = True
+                    break
+
+                processed_tables += 1
+
+                print(
+                    f"  [{processed_tables}] "
+                    f"{table.table_id}: {table.text}"
+                )
+
+                if args.dry_run:
+                    crawl_manifest["tables"].append(
+                        {
+                            "database": database.database_id,
+                            "table": table.table_id,
+                            "title": table.text,
+                            "status": "dry_run",
+                        }
+                    )
+                    update_summary(crawl_manifest)
+                    store.write_json(manifest_path, crawl_manifest)
+                    continue
+
+                try:
+                    metadata = client.get_metadata(
+                        database.database_id,
+                        table.table_id,
+                    )
+                    metadata_hash = sha256_json(metadata.to_dict())
+                except Exception as error:
+                    print(f"    Metadata failed: {error}")
+
+                    crawl_manifest["tables"].append(
+                        {
+                            "database": database.database_id,
+                            "table": table.table_id,
+                            "title": table.text,
+                            "status": "failed",
+                            "stage": "metadata",
+                            "error": str(error),
+                        }
+                    )
+                    update_summary(crawl_manifest)
+                    store.write_json(manifest_path, crawl_manifest)
+                    time.sleep(args.delay)
+                    continue
+
+                if not args.no_resume:
+                    completed_manifest = find_completed_snapshot(
+                        settings,
+                        database.database_id,
+                        table.table_id,
+                        metadata_hash,
+                    )
+
+                    if completed_manifest is not None:
+                        print("    Skipped: snapshot đã hoàn thành")
+
+                        crawl_manifest["tables"].append(
+                            {
+                                "database": database.database_id,
+                                "table": table.table_id,
+                                "title": table.text,
+                                "status": "skipped",
+                                "reason": "completed_snapshot_exists",
+                                "manifest": str(completed_manifest),
+                            }
+                        )
+                        update_summary(crawl_manifest)
+                        store.write_json(manifest_path, crawl_manifest)
+                        continue
+
+                success, detail = run_table_fetch(
+                                        database.database_id,
+                                        table.table_id,
+                                        args.max_cells,
+                                        args.transport,
+                                        args.format,
+                                    )
+
+                if success:
+                    print("    Success")
+
+                    crawl_manifest["tables"].append(
+                        {
+                            "database": database.database_id,
+                            "table": table.table_id,
+                            "title": table.text,
+                            "status": "success",
+                            "metadata_hash": metadata_hash,
+                        }
+                    )
+                else:
+                    print(f"    Failed: {detail}")
+
+                    crawl_manifest["tables"].append(
+                        {
+                            "database": database.database_id,
+                            "table": table.table_id,
+                            "title": table.text,
+                            "status": "failed",
+                            "stage": "fetch",
+                            "metadata_hash": metadata_hash,
+                            "error": detail,
+                        }
+                    )
+
+                update_summary(crawl_manifest)
+                store.write_json(manifest_path, crawl_manifest)
+                time.sleep(args.delay)
+
+            if stop_requested:
+                break
+
+    except KeyboardInterrupt:
+        crawl_manifest["status"] = "interrupted"
+        update_summary(crawl_manifest)
+        store.write_json(manifest_path, crawl_manifest)
+
+        print("\nĐã interrupt. Có thể chạy lại để resume.")
+        return 130
+
+    crawl_manifest["status"] = "completed"
+    update_summary(crawl_manifest)
+    store.write_json(manifest_path, crawl_manifest)
+
+    print("\nFull crawl completed")
+    print(json.dumps(crawl_manifest["summary"], ensure_ascii=False, indent=2))
+    print(f"Manifest: {settings.raw_dir / manifest_path}")
+
+    return 0 if crawl_manifest["summary"]["failed"] == 0 else 1
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

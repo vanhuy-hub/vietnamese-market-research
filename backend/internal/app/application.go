@@ -1,0 +1,346 @@
+package app
+
+import (
+	"app/internal/config"
+	"app/internal/logger"
+	"app/internal/middlewares"
+	"app/internal/modules"
+	platformcache "app/internal/platform/cache"
+	"app/internal/platform/database"
+	platformemail "app/internal/platform/email"
+	"app/internal/routes"
+	"context"
+	"errors"
+	"fmt"
+	"net/http"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/jackc/pgx/v5/pgxpool"
+	"github.com/redis/go-redis/v9"
+	"github.com/rs/zerolog"
+	"golang.org/x/time/rate"
+)
+
+type Application struct {
+	server       *http.Server
+	databasePool *pgxpool.Pool
+	redisClient  *redis.Client
+	logger       zerolog.Logger
+
+	backgroundTasks []func(context.Context)
+}
+
+func NewApplication(
+	cfg config.Config,
+	startupContext context.Context,
+	appLogger zerolog.Logger,
+) (*Application, error) {
+	databasePool, err := database.NewPostgrePool(
+		startupContext,
+		cfg.DatabaseURL,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("create PostgreSQL pool: %w", err)
+	}
+
+	redisClient, err := platformcache.NewRedisClient(
+		startupContext,
+		cfg.RedisURL,
+	)
+	if err != nil {
+		databasePool.Close()
+		return nil, fmt.Errorf("create Redis client: %w", err)
+	}
+
+	verifyRateLimiter, err := middlewares.NewRateLimitingMiddleware(
+		middlewares.RateLimitingConfig{
+			Limit:           rate.Every(cfg.Registration.VerifyIPRefillInterval),
+			Burst:           cfg.Registration.VerifyIPBurst,
+			IdleTTL:         15 * time.Minute,
+			CleanupInterval: time.Minute,
+			LogInterval:     3 * time.Minute,
+			MaxClients:      10_000,
+		},
+		logger.NewLogger(
+			logger.NewLoggerConfig("./logs/rate-limiting.log"),
+		),
+	)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf("create verification rate limiter: %w", err)
+	}
+
+	resendRateLimiter, err := middlewares.NewRateLimitingMiddleware(
+		middlewares.RateLimitingConfig{
+			Limit:           rate.Every(cfg.Registration.VerifyIPRefillInterval),
+			Burst:           cfg.Registration.VerifyIPBurst,
+			IdleTTL:         15 * time.Minute,
+			CleanupInterval: time.Minute,
+			LogInterval:     3 * time.Minute,
+			MaxClients:      10_000,
+		},
+		logger.NewLogger(
+			logger.NewLoggerConfig("./logs/rate-limiting.log"),
+		),
+	)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf("create resend rate limiter: %w", err)
+	}
+
+	mailSender := platformemail.NewMailtrapSender(
+		cfg.Mail.APIURL,
+		cfg.Mail.APIToken,
+		cfg.Mail.FromName,
+		cfg.Mail.FromEmail,
+		cfg.Registration.MailTimeout,
+	)
+
+	registerRateLimiter, err := middlewares.
+		NewRateLimitingMiddleware(
+			middlewares.RateLimitingConfig{
+				Limit: rate.Every(
+					cfg.Registration.IPRefillInterval,
+				),
+				Burst:           cfg.Registration.IPBurst,
+				IdleTTL:         15 * time.Minute,
+				CleanupInterval: time.Minute,
+				LogInterval:     3 * time.Minute,
+				MaxClients:      10_000,
+			},
+			logger.NewLogger(
+				logger.NewLoggerConfig("./logs/rate-limiting.log"),
+			),
+		)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf(
+			"create registration rate limiter: %w",
+			err,
+		)
+	}
+
+	loginRateLimiter, err := middlewares.
+		NewRateLimitingMiddleware(
+			middlewares.RateLimitingConfig{
+				Limit: rate.Every(
+					cfg.Auth.LoginIPRefillInterval,
+				),
+				Burst:           cfg.Auth.LoginIPBurst,
+				IdleTTL:         15 * time.Minute,
+				CleanupInterval: time.Minute,
+				LogInterval:     3 * time.Minute,
+				MaxClients:      10_000,
+			},
+			logger.NewLogger(
+				logger.NewLoggerConfig("./logs/rate-limiting.log"),
+			),
+		)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf(
+			"create logib rate limiter: %w",
+			err,
+		)
+	}
+
+	refreshRateLimiter, err := middlewares.
+		NewRateLimitingMiddleware(
+			middlewares.RateLimitingConfig{
+				Limit: rate.Every(
+					cfg.Auth.RefreshIPRefillInterval,
+				),
+				Burst:           cfg.Auth.LoginIPBurst,
+				IdleTTL:         15 * time.Minute,
+				CleanupInterval: time.Minute,
+				LogInterval:     3 * time.Minute,
+				MaxClients:      10_000,
+			},
+			logger.NewLogger(
+				logger.NewLoggerConfig("./logs/rate-limiting.log"),
+			),
+		)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf(
+			"create refresh session rate limiter: %w",
+			err,
+		)
+	}
+
+	if cfg.Environment == "prod" ||
+		cfg.Environment == "production" {
+		gin.SetMode(gin.ReleaseMode)
+	}
+
+	engine := gin.New()
+
+	if err := engine.SetTrustedProxies(nil); err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf("configure trusted proxies: %w", err)
+	}
+
+	authModule, err := modules.NewAuthModule(
+		databasePool,
+		redisClient,
+		mailSender,
+		cfg,
+		appLogger,
+		registerRateLimiter,
+		verifyRateLimiter,
+		resendRateLimiter,
+		loginRateLimiter,
+		refreshRateLimiter,
+	)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf("create auth module: %w", err)
+	}
+
+	geographyModule := modules.NewGeographyModule(databasePool)
+
+	moduleSet := []modules.Module{
+		modules.NewHealthModule(),
+		authModule,
+		geographyModule,
+	}
+
+	middlewareSet := []middlewares.Middleware{
+		middlewares.NewRequestIDMiddleware(),
+		middlewares.NewHttpLoggerMiddleware(
+			logger.NewLogger(
+				logger.NewLoggerConfig("./logs/http.log"),
+			),
+		),
+		middlewares.NewRecoveryMiddleware(
+			logger.NewLogger(
+				logger.NewLoggerConfig("./logs/panic.log"),
+			),
+		),
+		middlewares.NewCorsMiddleware(
+			cfg.CORSAllowedOrigins,
+		),
+		middlewares.NewErrorHandlerMiddleware(appLogger),
+	}
+
+	routes.RegisterRoutes(
+		engine,
+		getRouters(moduleSet),
+		middlewareSet,
+	)
+
+	server := &http.Server{
+		Addr:              ":" + cfg.Port,
+		Handler:           engine,
+		ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout:       15 * time.Second,
+		WriteTimeout:      30 * time.Second,
+		IdleTimeout:       60 * time.Second,
+	}
+
+	return &Application{
+		server:       server,
+		databasePool: databasePool,
+		redisClient:  redisClient,
+		logger:       appLogger,
+		backgroundTasks: []func(context.Context){
+			registerRateLimiter.RunCleanup,
+			verifyRateLimiter.RunCleanup,
+			resendRateLimiter.RunCleanup,
+		},
+	}, nil
+}
+
+func (app *Application) Run(ctx context.Context) error {
+	backgroundContext, cancelBackground := context.WithCancel(ctx)
+	defer cancelBackground()
+
+	for _, runTask := range app.backgroundTasks {
+		go runTask(backgroundContext)
+	}
+
+	serverErrorChannel := make(chan error, 1)
+
+	go func() {
+		serverErrorChannel <- app.server.ListenAndServe()
+	}()
+
+	app.logger.Info().
+		Str("address", app.server.Addr).
+		Msg("HTTP server started")
+
+	select {
+	case err := <-serverErrorChannel:
+		if errors.Is(err, http.ErrServerClosed) {
+			return nil
+		}
+		return fmt.Errorf("HTTP server stopped unexpectedly: %w", err)
+
+	case <-ctx.Done():
+		shutdownContext, cancelShutdown := context.WithTimeout(
+			context.Background(),
+			10*time.Second,
+		)
+		defer cancelShutdown()
+
+		if err := app.server.Shutdown(shutdownContext); err != nil {
+			return fmt.Errorf("shutdown HTTP server: %w", err)
+		}
+
+		serverErr := <-serverErrorChannel
+		if serverErr != nil &&
+			!errors.Is(serverErr, http.ErrServerClosed) {
+			return fmt.Errorf(
+				"HTTP server returned during shutdown: %w",
+				serverErr,
+			)
+		}
+
+		app.logger.Info().
+			Msg("server shut down successfully")
+
+		return nil
+	}
+}
+
+func (app *Application) Close() error {
+	var closeErrors []error
+
+	if app.redisClient != nil {
+		if err := app.redisClient.Close(); err != nil {
+			closeErrors = append(
+				closeErrors,
+				fmt.Errorf("close Redis client: %w", err),
+			)
+		}
+	}
+
+	if app.databasePool != nil {
+		app.databasePool.Close()
+	}
+
+	return errors.Join(closeErrors...)
+}
+
+func getRouters(
+	moduleSet []modules.Module,
+) []routes.Router {
+	routerSet := make([]routes.Router, 0, len(moduleSet))
+
+	for _, moduleItem := range moduleSet {
+		routerSet = append(
+			routerSet,
+			moduleItem.Router(),
+		)
+	}
+
+	return routerSet
+}

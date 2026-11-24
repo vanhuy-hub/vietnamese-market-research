@@ -1,0 +1,92 @@
+/**
+ * Contract dữ liệu địa lý dùng chung giữa API, route loader và UI.
+ *
+ * Input: JSON từ geography API của backend.
+ * Output: kiểu TypeScript cho search, danh sách tỉnh/xã và bản đồ chi tiết.
+ * Logic lõi: dữ liệu danh sách không mang geometry; chỉ trang chi tiết mới tải
+ * polygon, bbox và center để tránh payload lớn.
+ * Thư viện: chỉ dùng type Polygon/MultiPolygon từ geojson.
+ */
+import type { MultiPolygon, Polygon } from 'geojson'
+
+export type MapCenter = [longitude: number, latitude: number]
+
+export interface BoundarySet {
+  id: number
+  code: string
+  name: string
+  source_name: string
+  source_url?: string
+  effective_from?: string
+  effective_to?: string
+  srid: number
+  is_active: boolean
+  province_count: number
+  child_area_count: number
+  total_area_count: number
+}
+
+export type MapBBox = [
+  minLongitude: number,
+  minLatitude: number,
+  maxLongitude: number,
+  maxLatitude: number,
+]
+
+export interface AreaSearchResult {
+  id: number
+  code: string
+  name: string
+  full_name: string
+  admin_level: number
+  admin_type: string
+  parent_id?: number
+  parent_code?: string
+  parent_name?: string
+}
+
+export interface AdminAreaDetail extends AreaSearchResult {
+  boundary_set_id: number
+  boundary_code: string
+  boundary_name: string
+  center: MapCenter
+  bbox: MapBBox
+  geometry: Polygon | MultiPolygon
+}
+
+export interface GeographySummary {
+  province_count: number
+  commune_count: number
+  ward_count: number
+  special_zone_count: number
+  total_area_count: number
+}
+
+export interface ProvinceSummary extends AreaSearchResult {
+  area_km2: number | null
+  postal_code_prefix?: string
+  commune_count: number
+  ward_count: number
+  special_zone_count: number
+  total_children: number
+}
+
+export interface ProvinceDetail extends AdminAreaDetail {
+  area_km2: number | null
+  postal_code_prefix?: string
+  commune_count: number
+  ward_count: number
+  special_zone_count: number
+  total_children: number
+}
+
+export interface WardSummary extends AreaSearchResult {
+  area_km2: number | null
+  postal_code?: string
+}
+
+export interface WardDetail extends AdminAreaDetail {
+  area_km2: number | null
+  postal_code?: string
+}
+

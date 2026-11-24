@@ -1,0 +1,60 @@
+/**
+ * Thẻ tóm tắt một tỉnh/thành phố trong danh bạ quốc gia.
+ *
+ * Input: ProvinceSummary không chứa geometry.
+ * Output: link tới route canonical của tỉnh.
+ * Logic lõi: số liệu chỉ phản ánh dữ liệu backend; diện tích thiếu được hiển thị
+ * rõ thay vì thay bằng 0.
+ * Thư viện: Link của React Router.
+ */
+import { Link } from 'react-router'
+
+import type { ProvinceSummary } from '../types/geography'
+import { provincePath } from '../utils/geographyPath'
+
+interface ProvinceCardProps {
+  province: ProvinceSummary
+}
+
+const numberFormatter = new Intl.NumberFormat('vi-VN', {
+  maximumFractionDigits: 2,
+})
+
+export function ProvinceCard({ province }: ProvinceCardProps) {
+  return (
+    <Link
+      className="province-card"
+      to={provincePath(province.code, province.name)}
+    >
+      <div className="province-card-heading">
+        <span className="province-code">Mã {province.code}</span>
+        <span className="province-card-action">Xem hồ sơ</span>
+      </div>
+
+      <h2>{province.full_name}</h2>
+
+      <dl className="province-card-metrics">
+        <div>
+          <dt>Diện tích</dt>
+          <dd>
+            {province.area_km2 === null
+              ? 'Chưa có dữ liệu'
+              : `${numberFormatter.format(province.area_km2)} km²`}
+          </dd>
+        </div>
+        <div>
+          <dt>Đơn vị cấp xã</dt>
+          <dd>{numberFormatter.format(province.total_children)}</dd>
+        </div>
+      </dl>
+
+      <div className="province-card-breakdown">
+        <span>{province.commune_count} xã</span>
+        <span>{province.ward_count} phường</span>
+        {province.special_zone_count > 0 && (
+          <span>{province.special_zone_count} đặc khu</span>
+        )}
+      </div>
+    </Link>
+  )
+}

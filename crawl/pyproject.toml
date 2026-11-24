@@ -1,0 +1,20 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "craweb"
+version = "0.1.0"
+description = "Versioned PXWeb ingestion pipeline for Vietnam market research"
+readme = "README.md"
+requires-python = ">=3.12"
+license = { text = "Proprietary" }
+authors = [{ name = "Market Researching Website Team" }]
+dependencies = []
+
+[project.scripts]
+craweb = "craweb.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+

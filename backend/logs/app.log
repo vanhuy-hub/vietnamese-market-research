@@ -1,0 +1,23 @@
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:16:08+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:16:22+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:17:05+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:17:48+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:20:14+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:20:29+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:20:55+07:00","message":"application stopped with error"}
+{"level":"error","environment":"prod","error":"load application config: AUTH_COOKIE_SECURE must be true in production","time":"2026-11-20T22:24:20+07:00","message":"application stopped with error"}
+{"level":"info","environment":"prod","address":":8080","time":"2026-11-20T22:28:00+07:00","message":"HTTP server started"}
+{"level":"info","environment":"prod","time":"2026-11-20T22:31:06+07:00","message":"server shut down successfully"}
+{"level":"info","environment":"prod","address":":8080","time":"2026-11-20T22:31:14+07:00","message":"HTTP server started"}
+{"level":"info","environment":"prod","time":"2026-11-20T23:05:08+07:00","message":"server shut down successfully"}
+{"level":"info","environment":"prod","address":":8080","time":"2026-11-21T16:51:56+07:00","message":"HTTP server started"}
+{"level":"error","environment":"prod","component":"error_handler","error":"check active province: query active province existence: failed to connect to `user=root database=vietnamese_markets`:\n\t[::1]:5433 (localhost): dial error: dial tcp [::1]:5433: connectex: No connection could be made because the target machine actively refused it.\n\t127.0.0.1:5433 (localhost): dial error: dial tcp 127.0.0.1:5433: connectex: No connection could be made because the target machine actively refused it.","request_id":"173947b1-3848-45e8-9dba-b4205967fdc9","method":"GET","path":"/api/v1/provinces/01/wards","time":"2026-11-21T16:58:56+07:00","message":"unhandled request error"}
+{"level":"error","environment":"prod","component":"error_handler","error":"get active province by code: query active province by code: failed to connect to `user=root database=vietnamese_markets`:\n\t[::1]:5433 (localhost): dial error: dial tcp [::1]:5433: connectex: No connection could be made because the target machine actively refused it.\n\t127.0.0.1:5433 (localhost): dial error: dial tcp 127.0.0.1:5433: connectex: No connection could be made because the target machine actively refused it.","request_id":"92c6cdcf-9d6f-4a10-aeb8-90d2179b31ce","method":"GET","path":"/api/v1/provinces/01","time":"2026-11-21T16:58:56+07:00","message":"unhandled request error"}
+{"level":"info","environment":"prod","time":"2026-11-21T17:02:21+07:00","message":"server shut down successfully"}
+{"level":"info","environment":"prod","address":":8080","time":"2026-11-21T17:20:20+07:00","message":"HTTP server started"}
+{"level":"info","environment":"prod","time":"2026-11-21T17:28:43+07:00","message":"server shut down successfully"}
+{"level":"info","environment":"prod","address":":8080","time":"2026-11-23T23:38:49+07:00","message":"HTTP server started"}
+{"level":"info","environment":"prod","address":":8081","time":"2026-11-24T00:03:58+07:00","message":"HTTP server started"}
+{"level":"info","environment":"prod","time":"2026-11-24T00:21:22+07:00","message":"server shut down successfully"}
+{"level":"info","environment":"prod","address":":8080","time":"2026-11-24T00:21:34+07:00","message":"HTTP server started"}
+{"level":"info","environment":"prod","time":"2026-11-24T00:23:05+07:00","message":"server shut down successfully"}

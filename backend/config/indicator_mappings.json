@@ -1,0 +1,294 @@
+{
+    "version": 1,
+    "indicators": [
+        {
+            "code": "area",
+            "name": "Diện tích",
+            "domain": "population_labor",
+            "description": "Diện tích tự nhiên của địa phương.",
+            "default_unit": "km²",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number"
+            }
+        },
+        {
+            "code": "population",
+            "name": "Dân số trung bình",
+            "domain": "population_labor",
+            "description": "Dân số trung bình trong năm.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number"
+            }
+        },
+        {
+            "code": "population_density",
+            "name": "Mật độ dân số",
+            "domain": "population_labor",
+            "description": "Số người trung bình trên một kilômét vuông.",
+            "default_unit": "người/km²",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number"
+            }
+        },
+        {
+            "code": "population_growth_rate",
+            "name": "Tỷ lệ tăng dân số",
+            "domain": "population_labor",
+            "description": "Tỷ lệ tăng dân số của địa phương trong năm.",
+            "default_unit": "%",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "percentage"
+            }
+        },
+        {
+            "code": "trained_labor_rate",
+            "name": "Tỷ lệ lao động đã qua đào tạo",
+            "domain": "population_labor",
+            "description": "Tỷ lệ lao động từ 15 tuổi trở lên đã qua đào tạo.",
+            "default_unit": "%",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "percentage"
+            }
+        },
+        {
+            "code": "unemployment_rate",
+            "name": "Tỷ lệ thất nghiệp",
+            "domain": "population_labor",
+            "description": "Tỷ lệ thất nghiệp trong độ tuổi lao động.",
+            "default_unit": "%",
+            "higher_is_better": false,
+            "metadata": {
+                "value_type": "percentage"
+            }
+        },
+        {
+            "code": "underemployment_rate",
+            "name": "Tỷ lệ thiếu việc làm",
+            "domain": "population_labor",
+            "description": "Tỷ lệ thiếu việc làm trong độ tuổi lao động.",
+            "default_unit": "%",
+            "higher_is_better": false,
+            "metadata": {
+                "value_type": "percentage"
+            }
+        },
+        {
+            "code": "newly_registered_enterprises",
+            "name": "Doanh nghiệp đăng ký thành lập mới",
+            "domain": "enterprise",
+            "description": "Số doanh nghiệp đăng ký thành lập mới trong năm.",
+            "default_unit": "doanh nghiệp",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "active_enterprises",
+            "name": "Doanh nghiệp đang hoạt động",
+            "domain": "enterprise",
+            "description": "Số doanh nghiệp đang hoạt động tại thời điểm cuối năm.",
+            "default_unit": "doanh nghiệp",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "active_enterprises_per_1000_people",
+            "name": "Doanh nghiệp đang hoạt động trên 1.000 dân",
+            "domain": "enterprise",
+            "description": "Số doanh nghiệp đang hoạt động bình quân trên 1.000 dân.",
+            "default_unit": "doanh nghiệp/1.000 người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "rate"
+            }
+        },
+        {
+            "code": "enterprise_employees",
+            "name": "Lao động trong doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Tổng số lao động trong doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "industrial_production_index",
+            "name": "Chỉ số sản xuất công nghiệp",
+            "domain": "industry",
+            "description": "Chỉ số sản xuất công nghiệp theo địa phương.",
+            "default_unit": "điểm chỉ số",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "index",
+                "note": "Kỳ gốc và phương pháp tính được giữ theo nguồn NSO."
+            }
+        }
+    ],
+    "datasets": [
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.01.px",
+            "mappings": [
+                {
+                    "indicator_code": "area",
+                    "selector": {
+                        "Chỉ tiêu": {
+                            "label": "Diện tích(Km2)(*)"
+                        }
+                    },
+                    "source_unit": "km²",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "population",
+                    "selector": {
+                        "Chỉ tiêu": {
+                            "label": "Dân số trung bình (Nghìn người)"
+                        }
+                    },
+                    "source_unit": "nghìn người",
+                    "scale_factor": 1000
+                },
+                {
+                    "indicator_code": "population_density",
+                    "selector": {
+                        "Chỉ tiêu": {
+                            "label": "Mật độ dân số (Người/km2)"
+                        }
+                    },
+                    "source_unit": "người/km²",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.20.px",
+            "mappings": [
+                {
+                    "indicator_code": "population_growth_rate",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.55.px",
+            "mappings": [
+                {
+                    "indicator_code": "trained_labor_rate",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.63.px",
+            "mappings": [
+                {
+                    "indicator_code": "unemployment_rate",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.70.px",
+            "mappings": [
+                {
+                    "indicator_code": "underemployment_rate",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.02.px",
+            "mappings": [
+                {
+                    "indicator_code": "newly_registered_enterprises",
+                    "selector": {},
+                    "source_unit": "doanh nghiệp",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.04.px",
+            "mappings": [
+                {
+                    "indicator_code": "active_enterprises",
+                    "selector": {},
+                    "source_unit": "doanh nghiệp",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.05.px",
+            "mappings": [
+                {
+                    "indicator_code": "active_enterprises_per_1000_people",
+                    "selector": {},
+                    "source_unit": "doanh nghiệp/1.000 người",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.11.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_employees",
+                    "selector": {},
+                    "source_unit": "người",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Công nghiệp",
+            "table": "V07.02.px",
+            "mappings": [
+                {
+                    "indicator_code": "industrial_production_index",
+                    "selector": {},
+                    "source_unit": "điểm chỉ số",
+                    "scale_factor": 1
+                }
+            ]
+        }
+    ]
+}
