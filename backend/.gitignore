@@ -1,2 +1,7 @@
 /data/*
 .env
+
+/db/backup/*
+!/db/backup/README.md
+
+/logs/*.log
