@@ -67,6 +67,7 @@ LEFT JOIN gis.admin_areas AS parent
     ON parent.id = area.parent_id
 
 WHERE area.id = $2::bigint
+  AND area.geom IS NOT NULL
 `
 
 type GetAdminAreaByIDParams struct {
@@ -212,11 +213,8 @@ SELECT
     province.admin_type,
 
     COALESCE(
-        NULLIF(
-            province.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        province.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -282,6 +280,7 @@ CROSS JOIN LATERAL (
 
 WHERE province.admin_level = 1
   AND province.code = $2::text
+  AND province.geom IS NOT NULL
 `
 
 type GetProvinceByBoundarySetAndCodeParams struct {
@@ -363,11 +362,8 @@ SELECT
     province.name AS parent_name,
 
     COALESCE(
-        NULLIF(
-            ward.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        ward.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -411,6 +407,7 @@ JOIN gis.boundary_sets AS boundary_set
 WHERE ward.admin_level = 3
   AND province.code = $2::text
   AND ward.code = $3::text
+  AND ward.geom IS NOT NULL
 `
 
 type GetWardByBoundarySetProvinceAndCodeParams struct {
@@ -576,11 +573,8 @@ SELECT
     province.admin_type,
 
     COALESCE(
-        NULLIF(
-            province.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        province.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -697,11 +691,8 @@ SELECT
     province.name AS parent_name,
 
     COALESCE(
-        NULLIF(
-            ward.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        ward.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
