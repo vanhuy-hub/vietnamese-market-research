@@ -1,0 +1,329 @@
+/**
+ * Khối KPI trên hồ sơ tỉnh/thành phố.
+ *
+ * Component chỉ trình bày dữ liệu đã tải bởi route loader. Khi đổi năm, query
+ * parameter được cập nhật để React Router chạy lại loader và URL vẫn chia sẻ
+ * được. Màu trend chỉ biểu diễn hướng tăng/giảm, không kết luận tốt/xấu.
+ */
+import { useEffect, useMemo, useState } from 'react'
+import { useNavigation, useSearchParams } from 'react-router'
+
+import { getMarketAreaHighlights } from '../api/marketApi'
+import type {
+  AreaIndicatorItem,
+  AreaIndicatorOverview,
+  IndicatorSource,
+  MarketHighlight,
+  MarketHighlightsResult,
+} from '../types/market'
+import { IndicatorIcon } from './IndicatorIcon'
+
+interface ProvinceKpiSectionProps {
+  overview: AreaIndicatorOverview | null
+  years: number[]
+  areaName: string
+  areaID: number
+}
+
+const valueFormatter = new Intl.NumberFormat('vi-VN', {
+  maximumFractionDigits: 2,
+})
+
+const percentFormatter = new Intl.NumberFormat('vi-VN', {
+  minimumFractionDigits: 1,
+  maximumFractionDigits: 2,
+})
+
+const domainLabels: Record<string, string> = {
+  population_labor: 'Dân số & lao động',
+  population: 'Dân số',
+  enterprise: 'Doanh nghiệp',
+  industry: 'Công nghiệp',
+  education: 'Giáo dục',
+}
+
+function signedValue(value: number): string {
+  const prefix = value > 0 ? '+' : ''
+  return `${prefix}${valueFormatter.format(value)}`
+}
+
+function trendClass(indicator: AreaIndicatorItem): string {
+  if (indicator.absolute_change === null) {
+    return 'kpi-trend-missing'
+  }
+  if (indicator.absolute_change > 0) {
+    return 'kpi-trend-up'
+  }
+  if (indicator.absolute_change < 0) {
+    return 'kpi-trend-down'
+  }
+  return 'kpi-trend-flat'
+}
+
+function trendSymbol(indicator: AreaIndicatorItem): string {
+  if (indicator.absolute_change === null) return '—'
+  if (indicator.absolute_change > 0) return '↗'
+  if (indicator.absolute_change < 0) return '↘'
+  return '→'
+}
+
+function sourceOriginLabel(source: IndicatorSource): string {
+  return source.data_origin === 'harmonized'
+    ? 'Đã quy đổi địa giới'
+    : 'Công bố trực tiếp'
+}
+
+function isAbortError(error: unknown): boolean {
+  return error instanceof DOMException && error.name === 'AbortError'
+}
+
+function KpiCard({
+  indicator,
+  highlight,
+}: {
+  indicator: AreaIndicatorItem
+  highlight?: MarketHighlight
+}) {
+  const domainLabel = domainLabels[indicator.domain] ?? indicator.domain
+  const sourceName = indicator.source.name.trim() || 'Nguồn đang cập nhật'
+  const highlightDirection = highlight?.relative_position.direction
+  const cardClassName = [
+    'market-kpi-card',
+    highlight ? 'market-kpi-card-highlighted' : '',
+    highlightDirection === 'high' ? 'market-kpi-card-top' : '',
+    highlightDirection === 'low' ? 'market-kpi-card-low' : '',
+  ]
+    .filter(Boolean)
+    .join(' ')
+
+  return (
+    <article className={cardClassName}>
+      <div className="market-kpi-card-topline">
+        <span className="market-kpi-domain">
+          <IndicatorIcon code={indicator.code} domain={indicator.domain} />
+          {domainLabel}
+        </span>
+        <span className="market-kpi-year">{indicator.year}</span>
+      </div>
+
+      {highlight && (
+        <div
+          className={`market-kpi-rank-badge market-kpi-rank-${highlight.relative_position.direction}`}
+        >
+          <span aria-hidden="true">★</span>
+          <strong>
+            {highlight.relative_position.direction === 'high'
+              ? 'Top cao'
+              : 'Top thấp'}
+          </strong>
+          <span>
+            Hạng {highlight.relative_position.rank}/
+            {highlight.relative_position.compared_area_count}
+          </span>
+        </div>
+      )}
+
+      <div className="market-kpi-heading">
+        <h3>{indicator.name}</h3>
+        {indicator.description && <p>{indicator.description}</p>}
+      </div>
+
+      <div className="market-kpi-value-row">
+        <strong title={valueFormatter.format(indicator.value)}>
+          {valueFormatter.format(indicator.value)}
+        </strong>
+        <span>{indicator.unit}</span>
+      </div>
+
+      <div className={`market-kpi-trend ${trendClass(indicator)}`}>
+        <span className="market-kpi-trend-icon" aria-hidden="true">
+          {trendSymbol(indicator)}
+        </span>
+
+        {indicator.previous_value === null ? (
+          <div>
+            <strong>Chưa có dữ liệu so sánh</strong>
+            <small>Không tìm thấy số liệu năm {indicator.year - 1}</small>
+          </div>
+        ) : (
+          <div>
+            <strong>
+              {indicator.absolute_change === null
+                ? 'Chưa tính được biến động'
+                : `${signedValue(indicator.absolute_change)} ${indicator.unit}`}
+              {indicator.percent_change !== null && (
+                <span>
+                  {' '}
+                  ({indicator.percent_change > 0 ? '+' : ''}
+                  {percentFormatter.format(indicator.percent_change)}%)
+                </span>
+              )}
+            </strong>
+            <small>
+              So với {valueFormatter.format(indicator.previous_value)}{' '}
+              {indicator.unit} năm {indicator.year - 1}
+            </small>
+          </div>
+        )}
+      </div>
+
+      {highlight?.summary && (
+        <p className="market-kpi-highlight-summary">{highlight.summary}</p>
+      )}
+
+      <footer className="market-kpi-source">
+        <span
+          className={`market-data-origin market-data-origin-${indicator.source.data_origin}`}
+        >
+          {sourceOriginLabel(indicator.source)}
+        </span>
+        <span>Nguồn: {sourceName}</span>
+      </footer>
+    </article>
+  )
+}
+
+export function ProvinceKpiSection({
+  overview,
+  years,
+  areaName,
+  areaID,
+}: ProvinceKpiSectionProps) {
+  const [searchParams, setSearchParams] = useSearchParams()
+  const navigation = useNavigation()
+  const isRefreshing = navigation.state !== 'idle'
+  const yearOptions = [...years].reverse()
+  const highlightRequestKey = overview
+    ? `${areaID}:${overview.year}`
+    : ''
+  const [highlightState, setHighlightState] = useState<{
+    key: string
+    result: MarketHighlightsResult
+  } | null>(null)
+  const [completedHighlightKey, setCompletedHighlightKey] = useState('')
+  const highlightResult =
+    highlightState?.key === highlightRequestKey
+      ? highlightState.result
+      : null
+  const highlightsLoading = Boolean(highlightRequestKey) &&
+    completedHighlightKey !== highlightRequestKey
+  const highlightsByIndicator = useMemo(
+    () =>
+      new Map(
+        (highlightResult?.highlights ?? []).map((highlight) => [
+          highlight.indicator.code,
+          highlight,
+        ]),
+      ),
+    [highlightResult],
+  )
+
+  useEffect(() => {
+    if (!overview) return
+
+    const controller = new AbortController()
+
+    void getMarketAreaHighlights(areaID, overview.year, controller.signal)
+      .then((result) => {
+        setHighlightState({ key: highlightRequestKey, result })
+      })
+      .catch((error: unknown) => {
+        if (!isAbortError(error)) {
+          setHighlightState(null)
+        }
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setCompletedHighlightKey(highlightRequestKey)
+        }
+      })
+
+    return () => controller.abort()
+  }, [areaID, highlightRequestKey, overview])
+
+  function handleYearChange(year: string) {
+    const nextParameters = new URLSearchParams(searchParams)
+    nextParameters.set('year', year)
+    setSearchParams(nextParameters)
+  }
+
+  if (overview === null) {
+    return (
+      <section className="market-kpi-section" aria-labelledby="market-kpi-title">
+        <div className="market-kpi-section-header">
+          <div>
+            <span className="eyebrow">Sức khỏe thị trường</span>
+            <h2 id="market-kpi-title">Chỉ số nổi bật</h2>
+            <p>Dữ liệu thống kê cho {areaName} đang được cập nhật.</p>
+          </div>
+        </div>
+        <div className="market-kpi-empty">
+          <span aria-hidden="true">◇</span>
+          <div>
+            <h3>Chưa có năm dữ liệu khả dụng</h3>
+            <p>Danh sách năm được lấy trực tiếp từ dữ liệu Gold của hệ thống.</p>
+          </div>
+        </div>
+      </section>
+    )
+  }
+
+  return (
+    <section
+      className="market-kpi-section"
+      aria-labelledby="market-kpi-title"
+      aria-busy={isRefreshing || highlightsLoading}
+    >
+      <div className="market-kpi-section-header">
+        <div>
+          <span className="eyebrow">Sức khỏe thị trường</span>
+          <h2 id="market-kpi-title">Chỉ số nổi bật năm {overview.year}</h2>
+          <p>
+            Quy mô, biến động và thứ hạng tương đối của {overview.area.full_name}
+            trong cùng phiên bản địa giới.
+          </p>
+        </div>
+
+        <div className="market-kpi-controls">
+          <span className="market-kpi-count">
+            {overview.indicators.length} chỉ tiêu
+          </span>
+          <label>
+            <span>Năm thống kê</span>
+            <select
+              value={overview.year}
+              onChange={(event) => handleYearChange(event.target.value)}
+              disabled={isRefreshing}
+            >
+              {yearOptions.map((year) => (
+                <option key={year} value={year}>
+                  {year}
+                </option>
+              ))}
+            </select>
+          </label>
+        </div>
+      </div>
+
+      {overview.indicators.length === 0 ? (
+        <div className="market-kpi-empty">
+          <span aria-hidden="true">◇</span>
+          <div>
+            <h3>Chưa có số liệu cho năm {overview.year}</h3>
+            <p>Hãy chọn một năm khác hoặc quay lại sau khi dữ liệu được cập nhật.</p>
+          </div>
+        </div>
+      ) : (
+        <div className={`market-kpi-grid ${isRefreshing ? 'is-refreshing' : ''}`}>
+          {overview.indicators.map((indicator) => (
+            <KpiCard
+              key={`${indicator.id}-${JSON.stringify(indicator.dimensions ?? {})}`}
+              indicator={indicator}
+              highlight={highlightsByIndicator.get(indicator.code)}
+            />
+          ))}
+        </div>
+      )}
+    </section>
+  )
+}

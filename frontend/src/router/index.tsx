@@ -18,12 +18,17 @@ import {
 import App from '../App'
 import {
   getGeographySummary,
+  getStoredBoundaryCode,
   getProvinceByCode,
   getWardByProvinceAndCode,
   listProvinces,
   listProvinceWards,
 } from '../api/geographyApi'
-import { HomePage } from '../pages/HomePage'
+import {
+  getAvailableMarketYears,
+  getAreaIndicators,
+  listAvailableMarketIndicators,
+} from '../api/marketApi'
 import { NotFoundPage } from '../pages/NotFoundPage'
 import { ProvinceDirectoryPage } from '../pages/ProvinceDirectoryPage'
 import { RouteErrorPage } from '../pages/RouteErrorPage'
@@ -43,8 +48,49 @@ async function directoryLoader({ request }: LoaderFunctionArgs) {
   return { summary, provinces }
 }
 
+async function homeLoader({ request }: LoaderFunctionArgs) {
+  const [summary, provinces] = await Promise.all([
+    getGeographySummary(request.signal),
+    listProvinces(request.signal),
+  ])
+
+  const referenceProvince = provinces[0]
+  if (!referenceProvince) {
+    return {
+      summary,
+      provinces,
+      marketYears: [],
+      availableIndicators: [],
+      boundaryCode: getStoredBoundaryCode(),
+    }
+  }
+
+  const [yearsResult, indicatorsResult] = await Promise.allSettled([
+    getAvailableMarketYears(referenceProvince.id, request.signal),
+    listAvailableMarketIndicators(referenceProvince.id, '', request.signal),
+  ])
+
+  const availableYears =
+    yearsResult.status === 'fulfilled' ? yearsResult.value : null
+  const availableIndicators =
+    indicatorsResult.status === 'fulfilled' ? indicatorsResult.value : null
+
+  return {
+    summary,
+    provinces,
+    marketYears: availableYears?.years ?? [],
+    availableIndicators: availableIndicators?.indicators ?? [],
+    boundaryCode:
+      availableYears?.area.boundary_code ??
+      availableIndicators?.area.boundary_code ??
+      getStoredBoundaryCode(),
+  }
+}
+
 async function provinceLoader({ params, request }: LoaderFunctionArgs) {
   const provinceCode = codeFromRouteKey(params.provinceKey)
+  const requestURL = new URL(request.url)
+  const requestedYear = Number(requestURL.searchParams.get('year'))
 
   if (!provinceCode) {
     throw new Response('Mã tỉnh/thành phố trong URL không hợp lệ.', {
@@ -59,10 +105,34 @@ async function provinceLoader({ params, request }: LoaderFunctionArgs) {
 
   const canonicalKey = areaRouteKey(province.code, province.name)
   if (params.provinceKey !== canonicalKey) {
-    return redirect(provincePath(province.code, province.name))
+    const canonicalURL = new URL(
+      provincePath(province.code, province.name),
+      requestURL.origin,
+    )
+    canonicalURL.search = requestURL.search
+    return redirect(`${canonicalURL.pathname}${canonicalURL.search}`)
   }
 
-  return { province, wards }
+  const [availableYears, availableIndicators] = await Promise.all([
+    getAvailableMarketYears(province.id, request.signal),
+    listAvailableMarketIndicators(province.id, '', request.signal),
+  ])
+
+  const marketYear = availableYears.years.includes(requestedYear)
+    ? requestedYear
+    : availableYears.years.at(-1)
+  const indicatorOverview =
+    marketYear === undefined
+      ? null
+      : await getAreaIndicators(province.id, marketYear, request.signal)
+
+  return {
+    province,
+    wards,
+    indicatorOverview,
+    marketYears: availableYears.years,
+    availableIndicators: availableIndicators.indicators,
+  }
 }
 
 async function wardLoader({ params, request }: LoaderFunctionArgs) {
@@ -108,8 +178,11 @@ export const router = createBrowserRouter([
     children: [
       {
         index: true,
-        loader: directoryLoader,
-        Component: HomePage,
+        loader: homeLoader,
+        lazy: async () => {
+          const { HomePage } = await import('../pages/HomePage')
+          return { Component: HomePage }
+        },
       },
       {
         path: 'dia-phuong',

@@ -1,0 +1,139 @@
+{
+    "version": 1,
+    "rules": [
+        {
+            "indicator_code": "area",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/default/2019/03/dan-so-2-1/",
+            "metadata": {
+                "formula": "sum(source_values)"
+            }
+        },
+        {
+            "indicator_code": "population",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/default/2019/03/dan-so-2-1/",
+            "metadata": {
+                "formula": "sum(source_values)"
+            }
+        },
+        {
+            "indicator_code": "population_density",
+            "method": "ratio",
+            "numerator_indicator_code": "population",
+            "denominator_indicator_code": "area",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/default/2019/03/dan-so-2-1/",
+            "metadata": {
+                "formula": "harmonized_population / harmonized_area"
+            }
+        },
+        {
+            "indicator_code": "population_growth_rate",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-dac-ta/2019/12/htcttkqg-ty-le-tang-dan-so/",
+            "unsupported_reason": "Thiếu số sinh, số chết, nhập cư và xuất cư để tính lại tỷ lệ tăng dân số chung theo phương pháp chính thức.",
+            "metadata": {
+                "required_components": [
+                    "births",
+                    "deaths",
+                    "in_migration",
+                    "out_migration"
+                ]
+            }
+        },
+        {
+            "indicator_code": "trained_labor_rate",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-dac-ta/2019/12/htcttkqg-ty-le-lao-dong-da-qua-dao-tao/",
+            "unsupported_reason": "Thiếu số lao động đã qua đào tạo và tổng lực lượng lao động để cộng tử số, mẫu số trước khi chia.",
+            "metadata": {
+                "required_components": [
+                    "trained_labor_count",
+                    "labor_force"
+                ]
+            }
+        },
+        {
+            "indicator_code": "unemployment_rate",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-dac-ta/2019/12/htcttkqg-ty-le-that-nghiep/",
+            "unsupported_reason": "Thiếu số người thất nghiệp và lực lượng lao động để tính tỷ lệ gộp.",
+            "metadata": {
+                "required_components": [
+                    "unemployed_people",
+                    "labor_force"
+                ]
+            }
+        },
+        {
+            "indicator_code": "underemployment_rate",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/wp-content/uploads/2022/11/ND-94-2022.pdf",
+            "unsupported_reason": "Thiếu số người thiếu việc làm và tổng số người có việc làm để tính tỷ lệ gộp.",
+            "metadata": {
+                "required_components": [
+                    "underemployed_people",
+                    "employed_people"
+                ]
+            }
+        },
+        {
+            "indicator_code": "newly_registered_enterprises",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": {
+                "formula": "sum(source_values)"
+            }
+        },
+        {
+            "indicator_code": "active_enterprises",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": {
+                "formula": "sum(source_values)"
+            }
+        },
+        {
+            "indicator_code": "active_enterprises_per_1000_people",
+            "method": "ratio",
+            "numerator_indicator_code": "active_enterprises",
+            "denominator_indicator_code": "population",
+            "multiplier": 1000,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": {
+                "formula": "harmonized_active_enterprises / harmonized_population * 1000",
+                "validation_note": "Chỉ chạy khi chỉ tiêu dân số cùng năm có coverage đầy đủ."
+            }
+        },
+        {
+            "indicator_code": "enterprise_employees",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": {
+                "formula": "sum(source_values)"
+            }
+        },
+        {
+            "indicator_code": "industrial_production_index",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-dac-ta/2019/12/htcttkqg-chi-so-san-xuat-cong-nghiep/",
+            "unsupported_reason": "Thiếu quyền số sản xuất hoặc giá trị tăng thêm theo ngành của từng địa phương; không được lấy trung bình cộng IIP.",
+            "metadata": {
+                "required_components": [
+                    "industrial_production_weights"
+                ]
+            }
+        }
+    ]
+}

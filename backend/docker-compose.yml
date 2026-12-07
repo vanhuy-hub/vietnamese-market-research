@@ -35,6 +35,23 @@ services:
       timeout: 3s
       retries: 10
 
+  osm2pgsql:
+    image: iboates/osm2pgsql:2.3.1
+    profiles: ["tools"]
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      PGHOST: db
+      PGPORT: 5432
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+    volumes:
+      - ../crawl/data/osm:/data:ro
+      - ./config/osm:/config:ro
+    entrypoint: ["osm2pgsql"]
+
 volumes:
   postgres_data:
   redis_data:

@@ -1,0 +1,13 @@
+.git
+.gitignore
+.env
+.env.*
+!.env.example
+
+logs
+tmp
+data
+db/backup
+
+*.log
+coverage.out

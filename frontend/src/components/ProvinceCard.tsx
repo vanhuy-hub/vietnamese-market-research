@@ -9,6 +9,10 @@
  */
 import { Link } from 'react-router'
 
+import {
+  fallbackProvinceVisual,
+  provinceVisual,
+} from '../data/provinceImages'
 import type { ProvinceSummary } from '../types/geography'
 import { provincePath } from '../utils/geographyPath'
 
@@ -21,39 +25,57 @@ const numberFormatter = new Intl.NumberFormat('vi-VN', {
 })
 
 export function ProvinceCard({ province }: ProvinceCardProps) {
+  const visual = provinceVisual(province.name)
+
   return (
     <Link
       className="province-card"
       to={provincePath(province.code, province.name)}
     >
-      <div className="province-card-heading">
-        <span className="province-code">Mã {province.code}</span>
-        <span className="province-card-action">Xem hồ sơ</span>
+      <div className="province-card-image">
+        <img
+          src={visual.url}
+          alt={`Hình ảnh ${province.full_name}`}
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={(event) => {
+            event.currentTarget.onerror = null
+            event.currentTarget.src = fallbackProvinceVisual.url
+          }}
+        />
+        <span>Nguồn ảnh: {visual.sourceLabel}</span>
       </div>
 
-      <h2>{province.full_name}</h2>
-
-      <dl className="province-card-metrics">
-        <div>
-          <dt>Diện tích</dt>
-          <dd>
-            {province.area_km2 === null
-              ? 'Chưa có dữ liệu'
-              : `${numberFormatter.format(province.area_km2)} km²`}
-          </dd>
+      <div className="province-card-body">
+        <div className="province-card-heading">
+          <span className="province-code">Mã {province.code}</span>
+          <span className="province-card-action">Xem hồ sơ</span>
         </div>
-        <div>
-          <dt>Đơn vị cấp xã</dt>
-          <dd>{numberFormatter.format(province.total_children)}</dd>
-        </div>
-      </dl>
 
-      <div className="province-card-breakdown">
-        <span>{province.commune_count} xã</span>
-        <span>{province.ward_count} phường</span>
-        {province.special_zone_count > 0 && (
-          <span>{province.special_zone_count} đặc khu</span>
-        )}
+        <h2>{province.full_name}</h2>
+
+        <dl className="province-card-metrics">
+          <div>
+            <dt>Diện tích</dt>
+            <dd>
+              {province.area_km2 === null
+                ? 'Chưa có dữ liệu'
+                : `${numberFormatter.format(province.area_km2)} km²`}
+            </dd>
+          </div>
+          <div>
+            <dt>Đơn vị cấp xã</dt>
+            <dd>{numberFormatter.format(province.total_children)}</dd>
+          </div>
+        </dl>
+
+        <div className="province-card-breakdown">
+          <span>{province.commune_count} xã</span>
+          <span>{province.ward_count} phường</span>
+          {province.special_zone_count > 0 && (
+            <span>{province.special_zone_count} đặc khu</span>
+          )}
+        </div>
       </div>
     </Link>
   )

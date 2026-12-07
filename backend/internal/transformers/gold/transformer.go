@@ -279,58 +279,93 @@ func upsertGoldValues(
 				unit,
 				extra_dimensions
 			)
-			SELECT
-				observation.id,
-				mapping.id,
-				mapping.indicator_id,
-				observation.admin_area_id,
-				observation.period_code,
-				observation.period_label,
-				observation.period_year,
-				observation.geo_code,
-				observation.geo_name,
 
-				CASE
-					WHEN observation.admin_area_id IS NOT NULL
-						THEN 'resolved'
-					WHEN observation.geo_name IS NULL
-						THEN 'not_applicable'
-					ELSE 'unresolved'
-				END,
+		SELECT
+			observation.id,
+			mapping.id,
+			mapping.indicator_id,
+			observation.admin_area_id,
+			observation.period_code,
+			observation.period_label,
+			observation.period_year,
+			observation.geo_code,
+			observation.geo_name,
 
-				observation.value,
-				mapping.source_unit,
-				mapping.scale_factor,
-				observation.value * mapping.scale_factor,
-				indicator.default_unit,
+			CASE
+				WHEN observation.admin_area_id IS NOT NULL
+					THEN 'resolved'
 
-				observation.dimensions - (
-					ARRAY[
-						'Năm',
-						'Địa phương',
-						'Tỉnh, thành phố',
-						'Tỉnh/thành phố',
-						'Tỉnh/Thành phố'
-					]::text[]
-					||
-					ARRAY(
-						SELECT selector_key
-						FROM jsonb_object_keys(
-							mapping.selector
-						) AS selector_keys(selector_key)
-					)
+				WHEN observation.geo_name IS NULL
+					THEN 'not_applicable'
+
+				WHEN geography_mapping.resolution_status =
+					'not_applicable'
+					THEN 'not_applicable'
+
+				ELSE 'unresolved'
+			END,
+
+			observation.value,
+			mapping.source_unit,
+			mapping.scale_factor,
+			observation.value * mapping.scale_factor,
+			indicator.default_unit,
+
+			observation.dimensions - (
+				ARRAY[
+					'Năm',
+					'Địa phương',
+					'Tỉnh, thành phố',
+					'Tỉnh/thành phố',
+					'Tỉnh/Thành phố'
+				]::text[]
+				||
+				ARRAY(
+					SELECT selector_key
+					FROM jsonb_object_keys(
+						mapping.selector
+					) AS selector_keys(selector_key)
 				)
+			)
 
-			FROM silver.observations AS observation
+		FROM silver.observations AS observation
 
-			JOIN catalog.dataset_indicators AS mapping
-				ON mapping.dataset_id = observation.dataset_id
-			   AND observation.dimensions @> mapping.selector
+		JOIN catalog.datasets AS dataset
+		ON dataset.id = observation.dataset_id
 
-			JOIN catalog.indicators AS indicator
-				ON indicator.id = mapping.indicator_id
+		JOIN catalog.dataset_indicators AS mapping
+		ON mapping.dataset_id = observation.dataset_id
+		AND observation.dimensions @> mapping.selector
 
-			WHERE observation.dataset_id = $1
+		JOIN catalog.indicators AS indicator
+		ON indicator.id = mapping.indicator_id
+
+		LEFT JOIN LATERAL (
+			SELECT
+				candidate.id,
+				candidate.admin_area_id,
+				candidate.resolution_status,
+				candidate.match_method
+			FROM catalog.geography_mappings AS candidate
+			WHERE candidate.source_id = dataset.source_id
+			AND candidate.boundary_set_id =
+				dataset.geography_boundary_set_id
+			AND (
+				candidate.dataset_id = dataset.id
+				OR candidate.dataset_id IS NULL
+			)
+			AND candidate.normalized_geo_name =
+				catalog.normalize_geo_name(
+					observation.geo_name
+				)
+			ORDER BY
+				(candidate.dataset_id IS NOT NULL) DESC,
+				candidate.id
+			LIMIT 1
+		) AS geography_mapping
+		ON observation.geo_name IS NOT NULL
+
+		WHERE observation.dataset_id = $1
 
 			ON CONFLICT (source_observation_id)
 			DO UPDATE SET

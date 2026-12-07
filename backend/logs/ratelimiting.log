@@ -1,1 +1,0 @@
-{"level":"warn","environment":"prod","component":"rate_limiter","client_ip":"::1","method":"GET","path":"/api/v1/ping","blocked_count":1,"retry_after_seconds":4,"time":"2026-11-03T09:36:54+07:00","message":"request blocked by rate limiter"}

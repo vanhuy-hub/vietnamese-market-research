@@ -33,7 +33,8 @@ py -3.14 -m venv .venv
 python -m pip install -e .
 ```
 
-Project chỉ dùng Python standard library ở giai đoạn đầu.
+Các lệnh PXWeb chủ yếu dùng Python standard library. Pipeline raster CHIRPS cài
+thêm `rasterio`, `exactextract`, `numpy` và `psycopg` từ `pyproject.toml`.
 
 ## Lệnh chính
 
@@ -109,6 +110,78 @@ data/raw/pxweb/
 ```
 
 Mỗi lần fetch tạo thư mục snapshot mới có `manifest.json`, query payload và raw response. Raw snapshot không bị ghi đè.
+
+## Pipeline lượng mưa năm CHIRPS
+
+Đặt đúng 6 file annual Final vào `data/chirps/`:
+
+```text
+chirps-v3.0.2020.tif
+chirps-v3.0.2021.tif
+...
+chirps-v3.0.2025.tif
+```
+
+File tháng như `chirps-v3.0.2025.01.cog` được chủ động bỏ qua. Pipeline lấy
+polygon từ boundary set `vn_admin_2025_34`, cắt raster về Việt Nam, tính lượng
+mưa trung bình có trọng số diện tích cho từng tỉnh và tạo Silver artifact có
+checksum.
+
+```powershell
+$env:DATABASE_URL = "postgres://..."
+python scripts/process_chirps_annual.py --validate-only
+python scripts/process_chirps_annual.py
+```
+
+Lệnh thứ hai in ra thư mục snapshot, ví dụ
+`data/silver/chirps/20261206T120000Z`. Kiểm tra rồi nạp vào PostgreSQL:
+
+```powershell
+Set-Location ..\backend
+go run ./cmd/import-chirps --artifact ..\crawl\data\silver\chirps\20261206T120000Z --dry-run
+go run ./cmd/import-chirps --artifact ..\crawl\data\silver\chirps\20261206T120000Z
+go run ./cmd/seed-indicators
+go run ./cmd/build-gold --source chc_chirps_v3 --database "CHIRPS v3" --table annual_global_final
+```
+
+Kết quả dự kiến là 204 observation Silver và 204 indicator value Gold cho
+6 năm × 34 tỉnh. Mỗi lần nhập kiểm tra lại checksum, ID/mã/tên tỉnh và số dòng
+theo từng năm trước khi ghi database.
+
+## Pipeline đất SoilGrids tầng 0–5 cm
+
+Với năm raster `phh2o`, `cec`, `sand`, `silt`, `soc`, chạy pipeline từ thư mục
+`crawl` để tạo Silver artifact 170 dòng (5 thuộc tính × 34 tỉnh):
+
+```powershell
+$env:PYTHONPATH = "src"
+python scripts\process_soilgrids_topsoil.py `
+  --input-dir data\soilgrids\raw `
+  --boundary-file data\silver\chirps\20261206T163209Z\boundaries.geojson `
+  --properties phh2o,cec,sand,silt,soc `
+  --depths 0-5cm
+```
+
+Lệnh Python chỉ tạo file Silver, không cần kết nối PostgreSQL. Sau khi lệnh in
+ra thư mục snapshot, kiểm tra và nhập từ thư mục `backend`:
+
+```powershell
+Set-Location ..\backend
+$artifact = "..\crawl\data\silver\soilgrids\<snapshot>"
+
+go run ./cmd/import-soilgrids --artifact $artifact --dry-run
+go run ./cmd/import-soilgrids --artifact $artifact
+go run ./cmd/seed-indicators
+go run ./cmd/build-gold `
+  --source isric_soilgrids `
+  --database "SoilGrids 2.0" `
+  --table soil_0_5cm_mean_1000m
+```
+
+`import-soilgrids` xác minh checksum, đủ 34 tỉnh cho từng thuộc tính và resolve
+`geo_code` sang `gis.admin_areas` trước khi ghi `silver.observations`. Chạy lại
+cùng snapshot là idempotent và sẽ báo `skipped`. Dữ liệu đất là snapshot tĩnh
+nên các trường kỳ/năm được để `NULL`; độ sâu `0-5cm` được giữ trong dimensions.
 
 ## Giải mã JSON-stat
 

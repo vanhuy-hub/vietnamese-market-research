@@ -2,6 +2,14 @@ include .env
 export DATABASE_URL
 MIGRATIONS_DIR := db/migration
 
+.PHONY: db_schemas-export
+db_schemas-export:
+	docker exec -i postgres-db pg_dump --schema-only -U $(DB_USER) -d $(DB_NAME) > ./db/backup/schemas.backup.sql
+
+.PHONY: db-export
+db-export:
+	docker exec -i postgres-db pg_dump -U $(DB_USER) -d $(DB_NAME) > ./db/backup/full.backup.sql
+
 .PHONY: migrate-create
 migrate-create:
 	migrate create -ext sql -dir $(MIGRATIONS_DIR) -seq $(name)

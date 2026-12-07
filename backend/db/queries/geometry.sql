@@ -130,7 +130,8 @@ JOIN gis.boundary_sets AS boundary_set
 LEFT JOIN gis.admin_areas AS parent
     ON parent.id = area.parent_id
 
-WHERE area.id = sqlc.arg(id)::bigint;
+WHERE area.id = sqlc.arg(id)::bigint
+  AND area.geom IS NOT NULL;
 
 -- ============================================================
 -- Geography directory APIs
@@ -196,11 +197,8 @@ SELECT
     province.admin_type,
 
     COALESCE(
-        NULLIF(
-            province.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        province.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -265,11 +263,8 @@ SELECT
     province.admin_type,
 
     COALESCE(
-        NULLIF(
-            province.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        province.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -334,7 +329,8 @@ CROSS JOIN LATERAL (
 ) AS child_counts
 
 WHERE province.admin_level = 1
-  AND province.code = sqlc.arg(province_code)::text;
+  AND province.code = sqlc.arg(province_code)::text
+  AND province.geom IS NOT NULL;
 
 
 -- name: ProvinceExistsInBoundarySet :one
@@ -371,11 +367,8 @@ SELECT
     province.name AS parent_name,
 
     COALESCE(
-        NULLIF(
-            ward.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        ward.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -422,11 +415,8 @@ SELECT
     province.name AS parent_name,
 
     COALESCE(
-        NULLIF(
-            ward.source_properties->>'areaKm2',
-            ''
-        ),
-        '0'
+        ward.area_km2,
+        0::numeric
     )::double precision AS area_km2,
 
     COALESCE(
@@ -469,7 +459,8 @@ JOIN gis.boundary_sets AS boundary_set
 
 WHERE ward.admin_level = 3
   AND province.code = sqlc.arg(province_code)::text
-  AND ward.code = sqlc.arg(ward_code)::text;
+  AND ward.code = sqlc.arg(ward_code)::text
+  AND ward.geom IS NOT NULL;
 
 
 -- ============================================================

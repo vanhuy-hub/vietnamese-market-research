@@ -12,6 +12,7 @@ import (
 
 type Querier interface {
 	ConvertGuestSession(ctx context.Context, arg ConvertGuestSessionParams) (GuestSession, error)
+	CountMarketRankings(ctx context.Context, arg CountMarketRankingsParams) (int64, error)
 	CreateGuestSession(ctx context.Context, arg CreateGuestSessionParams) (GuestSession, error)
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) (RefreshSession, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
@@ -37,6 +38,19 @@ type Querier interface {
 	// ============================================================
 	GetGeographySummaryByBoundarySet(ctx context.Context, boundarySetID int64) (GetGeographySummaryByBoundarySetRow, error)
 	GetGuestSessionByTokenHashForUpdate(ctx context.Context, tokenHash []byte) (GuestSession, error)
+	// ============================================================
+	// KPI 1: Indicator snapshot of a province
+	// ============================================================
+	GetMarketAreaByID(ctx context.Context, areaID int64) (GetMarketAreaByIDRow, error)
+	// ============================================================
+	// API 6/7 shared boundary lookup
+	// ============================================================
+	GetMarketBoundarySetByCode(ctx context.Context, boundaryCode string) (GetMarketBoundarySetByCodeRow, error)
+	GetMarketIndicatorAggregationRule(ctx context.Context, indicatorCode string) (GetMarketIndicatorAggregationRuleRow, error)
+	// ============================================================
+	// Shared indicator metadata used by KPI 3 and KPI 5
+	// ============================================================
+	GetMarketIndicatorByCode(ctx context.Context, indicatorCode string) (GetMarketIndicatorByCodeRow, error)
 	GetProvinceByBoundarySetAndCode(ctx context.Context, arg GetProvinceByBoundarySetAndCodeParams) (GetProvinceByBoundarySetAndCodeRow, error)
 	GetRefreshSessionByTokenHashForUpdate(ctx context.Context, tokenHash []byte) (RefreshSession, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
@@ -44,7 +58,40 @@ type Querier interface {
 	GetUserByIDForAuth(ctx context.Context, userID pgtype.UUID) (User, error)
 	GetUserByRegistrationID(ctx context.Context, registrationID pgtype.UUID) (User, error)
 	GetWardByBoundarySetProvinceAndCode(ctx context.Context, arg GetWardByBoundarySetProvinceAndCodeParams) (GetWardByBoundarySetProvinceAndCodeRow, error)
+	ListAreaIndicatorValues(ctx context.Context, arg ListAreaIndicatorValuesParams) ([]ListAreaIndicatorValuesRow, error)
+	// ============================================================
+	// KPI 4: Indicators that have usable data in an area
+	// ============================================================
+	ListAvailableMarketIndicators(ctx context.Context, arg ListAvailableMarketIndicatorsParams) ([]ListAvailableMarketIndicatorsRow, error)
+	// ============================================================
+	// KPI 2: Years that contain usable data for an area
+	// ============================================================
+	ListAvailableMarketYears(ctx context.Context, areaID int64) ([]int16, error)
 	ListBoundarySets(ctx context.Context) ([]ListBoundarySetsRow, error)
+	// ============================================================
+	// API 10: Relative highlights for one province in its boundary
+	// ============================================================
+	ListMarketAreaHighlights(ctx context.Context, arg ListMarketAreaHighlightsParams) ([]ListMarketAreaHighlightsRow, error)
+	// ============================================================
+	// KPI 3: Time series of one indicator in an area
+	// ============================================================
+	ListMarketIndicatorSeries(ctx context.Context, arg ListMarketIndicatorSeriesParams) ([]ListMarketIndicatorSeriesRow, error)
+	// ============================================================
+	// KPI 5: Sources that define and publish an indicator
+	// ============================================================
+	ListMarketIndicatorSources(ctx context.Context, indicatorCode string) ([]ListMarketIndicatorSourcesRow, error)
+	// ============================================================
+	// API 9: Set-based market screening over one boundary and year
+	// ============================================================
+	ListMarketIndicatorsByCodes(ctx context.Context, indicatorCodes []string) ([]ListMarketIndicatorsByCodesRow, error)
+	// ============================================================
+	// API 6: Province polygons and one headline indicator value
+	// ============================================================
+	ListMarketMapLayerAreas(ctx context.Context, arg ListMarketMapLayerAreasParams) ([]ListMarketMapLayerAreasRow, error)
+	// ============================================================
+	// API 7: Stable province ranking over the same selected facts
+	// ============================================================
+	ListMarketRankings(ctx context.Context, arg ListMarketRankingsParams) ([]ListMarketRankingsRow, error)
 	ListProvincesByBoundarySet(ctx context.Context, boundarySetID int64) ([]ListProvincesByBoundarySetRow, error)
 	ListWardsByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardsByBoundarySetAndProvinceCodeParams) ([]ListWardsByBoundarySetAndProvinceCodeRow, error)
 	MarkRefreshSessionRotated(ctx context.Context, arg MarkRefreshSessionRotatedParams) (RefreshSession, error)
@@ -58,6 +105,7 @@ type Querier interface {
 	ResolveBoundarySet(ctx context.Context, boundaryCode string) (ResolveBoundarySetRow, error)
 	RevokeGuestSession(ctx context.Context, sessionID pgtype.UUID) (int64, error)
 	RevokeRefreshSessionFamily(ctx context.Context, arg RevokeRefreshSessionFamilyParams) (int64, error)
+	ScreenMarketAreas(ctx context.Context, arg ScreenMarketAreasParams) ([]ScreenMarketAreasRow, error)
 	SearchAdminAreas(ctx context.Context, arg SearchAdminAreasParams) ([]SearchAdminAreasRow, error)
 	TouchGuestSession(ctx context.Context, arg TouchGuestSessionParams) (GuestSession, error)
 	UpdateUserLastLogin(ctx context.Context, userID pgtype.UUID) (User, error)

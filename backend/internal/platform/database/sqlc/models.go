@@ -108,6 +108,8 @@ type CatalogDataset struct {
 	IsActive       bool
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+	// Administrative boundary version used by the source geography dimension. NULL means the dataset has no geography or has not been classified yet.
+	GeographyBoundarySetID *int64
 }
 
 type CatalogDatasetIndicator struct {
@@ -118,6 +120,28 @@ type CatalogDatasetIndicator struct {
 	SourceUnit  *string
 	ScaleFactor pgtype.Numeric
 	CreatedAt   pgtype.Timestamptz
+}
+
+// Auditable mappings from source geography labels to versioned GIS administrative areas.
+type CatalogGeographyMapping struct {
+	ID       int64
+	SourceID int64
+	// NULL for source-wide mapping; non-NULL for a dataset-specific override.
+	DatasetID     *int64
+	BoundarySetID int64
+	// Original geography label from the source dataset.
+	SourceGeoName string
+	// Generated deterministic normalized source geography name.
+	NormalizedGeoName *string
+	// Resolved administrative area; NULL for unresolved or non-administrative geography.
+	AdminAreaID *int64
+	// Resolution state: resolved, unresolved, or not_applicable.
+	ResolutionStatus string
+	// How the mapping was established: exact, normalized, alias, or manual.
+	MatchMethod string
+	Notes       *string
+	CreatedAt   pgtype.Timestamptz
+	UpdatedAt   pgtype.Timestamptz
 }
 
 type CatalogIndicator struct {
@@ -132,6 +156,23 @@ type CatalogIndicator struct {
 	IsActive       bool
 	CreatedAt      pgtype.Timestamptz
 	UpdatedAt      pgtype.Timestamptz
+}
+
+// Reviewed rules for harmonizing indicators across administrative boundary versions.
+type CatalogIndicatorAggregationRule struct {
+	ID                     int64
+	IndicatorID            int64
+	Method                 string
+	NumeratorIndicatorID   *int64
+	DenominatorIndicatorID *int64
+	Multiplier             pgtype.Numeric
+	RuleVersion            int32
+	MethodologyUrl         *string
+	UnsupportedReason      *string
+	Metadata               []byte
+	IsActive               bool
+	CreatedAt              pgtype.Timestamptz
+	UpdatedAt              pgtype.Timestamptz
 }
 
 type CatalogSource struct {
@@ -160,6 +201,44 @@ type GisAdminArea struct {
 	SourceProperties []byte
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+	// Administrative area in square kilometres. Populated from source metadata when available, otherwise calculated from the stored boundary.
+	AreaKm2 pgtype.Numeric
+	// Lineage of area_km2: source_metadata or postgis_geography.
+	AreaMethod *string
+	// available when geom contains a real boundary; missing when only administrative metadata is available.
+	GeometryStatus string
+}
+
+// Province-level source-to-target memberships belonging to a reviewed crosswalk set.
+type GisAdminAreaCrosswalkEntry struct {
+	ID                  int64
+	CrosswalkSetID      int64
+	SourceBoundarySetID int64
+	TargetBoundarySetID int64
+	SourceAdminAreaID   int64
+	TargetAdminAreaID   int64
+	RelationType        string
+	// Fraction of the source administrative area assigned to the target; fixed at 1 because this crosswalk only supports whole provinces.
+	AllocationWeight pgtype.Numeric
+	Notes            *string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+// Reviewed, versioned conversions between two administrative boundary sets.
+type GisAdminAreaCrosswalkSet struct {
+	ID                  int64
+	Code                string
+	Name                string
+	SourceBoundarySetID int64
+	TargetBoundarySetID int64
+	EffectiveFrom       pgtype.Date
+	// JSON array of official documents supporting the crosswalk.
+	LegalBasis    []byte
+	ConfigVersion int32
+	Metadata      []byte
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
 }
 
 // Versions of Vietnamese administrative boundaries.
@@ -176,6 +255,36 @@ type GisBoundarySet struct {
 	IsActive      bool
 	Metadata      []byte
 	CreatedAt     pgtype.Timestamptz
+}
+
+// Computed indicator values for target boundaries; raw source facts remain in gold.indicator_values.
+type GoldHarmonizedIndicatorValue struct {
+	ID                      int64
+	CrosswalkSetID          int64
+	SourceBoundarySetID     int64
+	TargetBoundarySetID     int64
+	TargetAdminAreaID       int64
+	IndicatorID             int64
+	AggregationRuleID       int64
+	RuleVersion             int32
+	PeriodYear              int16
+	Value                   pgtype.Numeric
+	Unit                    string
+	ExtraDimensions         []byte
+	SourceAreaCount         int32
+	ExpectedSourceAreaCount int32
+	ComputationStatus       string
+	DataOrigin              string
+	CreatedAt               pgtype.Timestamptz
+	UpdatedAt               pgtype.Timestamptz
+}
+
+// Raw Gold facts that contributed to a harmonized value.
+type GoldHarmonizedIndicatorValueInput struct {
+	HarmonizedValueID      int64
+	SourceIndicatorValueID int64
+	InputRole              string
+	CreatedAt              pgtype.Timestamptz
 }
 
 // Normalized indicator facts transformed from Silver observations.
@@ -203,6 +312,29 @@ type GoldIndicatorValue struct {
 	ExtraDimensions []byte
 	CreatedAt       pgtype.Timestamptz
 	UpdatedAt       pgtype.Timestamptz
+}
+
+// Direct and harmonized Market facts with provenance; lower origin_priority wins before snapshot recency.
+type GoldMarketIndicatorCandidate struct {
+	ID                      int64
+	AdminAreaID             *int64
+	IndicatorID             int64
+	PeriodYear              *int16
+	Value                   pgtype.Numeric
+	Unit                    string
+	ExtraDimensions         []byte
+	DatasetID               int64
+	SourceName              string
+	SourceDatabase          string
+	SourceTable             string
+	SourceUpdatedAt         pgtype.Timestamptz
+	OriginPriority          int16
+	DataOrigin              string
+	CrosswalkCode           *string
+	AggregationMethod       *string
+	RuleVersion             *int32
+	SourceAreaCount         *int32
+	ExpectedSourceAreaCount *int32
 }
 
 type GuestSession struct {
