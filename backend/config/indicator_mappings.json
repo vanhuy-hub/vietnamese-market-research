@@ -20,7 +20,11 @@
             "default_unit": "người",
             "higher_is_better": null,
             "metadata": {
-                "value_type": "number"
+                "value_type": "number",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 10
+                }
             }
         },
         {
@@ -31,7 +35,11 @@
             "default_unit": "người/km²",
             "higher_is_better": null,
             "metadata": {
-                "value_type": "number"
+                "value_type": "number",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 20
+                }
             }
         },
         {
@@ -53,7 +61,11 @@
             "default_unit": "%",
             "higher_is_better": true,
             "metadata": {
-                "value_type": "percentage"
+                "value_type": "percentage",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 30
+                }
             }
         },
         {
@@ -64,7 +76,11 @@
             "default_unit": "%",
             "higher_is_better": false,
             "metadata": {
-                "value_type": "percentage"
+                "value_type": "percentage",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 40
+                }
             }
         },
         {
@@ -97,7 +113,11 @@
             "default_unit": "doanh nghiệp",
             "higher_is_better": null,
             "metadata": {
-                "value_type": "count"
+                "value_type": "count",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 50
+                }
             }
         },
         {
@@ -108,7 +128,11 @@
             "default_unit": "doanh nghiệp/1.000 người",
             "higher_is_better": null,
             "metadata": {
-                "value_type": "rate"
+                "value_type": "rate",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 60
+                }
             }
         },
         {
@@ -119,7 +143,11 @@
             "default_unit": "người",
             "higher_is_better": null,
             "metadata": {
-                "value_type": "count"
+                "value_type": "count",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 70
+                }
             }
         },
         {
@@ -132,6 +160,88 @@
             "metadata": {
                 "value_type": "index",
                 "note": "Kỳ gốc và phương pháp tính được giữ theo nguồn NSO."
+            }
+        },
+        {
+            "code": "annual_precipitation",
+            "name": "Lượng mưa năm",
+            "domain": "climate",
+            "description": "Lượng mưa năm trung bình theo diện tích địa phương từ CHIRPS v3 Final.",
+            "default_unit": "mm",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number",
+                "aggregation_method": "area_weighted_mean"
+            }
+        },
+        {
+            "code": "soil_ph_h2o_0_5cm",
+            "name": "pH đất tầng 0–5 cm",
+            "domain": "soil",
+            "description": "pH trong nước trung bình theo diện tích tỉnh ở tầng đất 0–5 cm từ SoilGrids.",
+            "default_unit": "pH",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number",
+                "depth": "0-5cm",
+                "prediction": "mean",
+                "resolution_m": 1000
+            }
+        },
+        {
+            "code": "soil_cec_0_5cm",
+            "name": "Khả năng trao đổi cation tầng 0–5 cm",
+            "domain": "soil",
+            "description": "Khả năng trao đổi cation trung bình theo diện tích tỉnh ở tầng đất 0–5 cm từ SoilGrids.",
+            "default_unit": "cmol(c)/kg",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number",
+                "depth": "0-5cm",
+                "prediction": "mean",
+                "resolution_m": 1000
+            }
+        },
+        {
+            "code": "soil_sand_0_5cm",
+            "name": "Tỷ lệ cát tầng 0–5 cm",
+            "domain": "soil",
+            "description": "Tỷ lệ cát trung bình theo diện tích tỉnh ở tầng đất 0–5 cm từ SoilGrids.",
+            "default_unit": "%",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "percentage",
+                "depth": "0-5cm",
+                "prediction": "mean",
+                "resolution_m": 1000
+            }
+        },
+        {
+            "code": "soil_silt_0_5cm",
+            "name": "Tỷ lệ limon tầng 0–5 cm",
+            "domain": "soil",
+            "description": "Tỷ lệ limon trung bình theo diện tích tỉnh ở tầng đất 0–5 cm từ SoilGrids.",
+            "default_unit": "%",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "percentage",
+                "depth": "0-5cm",
+                "prediction": "mean",
+                "resolution_m": 1000
+            }
+        },
+        {
+            "code": "soil_organic_carbon_0_5cm",
+            "name": "Carbon hữu cơ trong đất tầng 0–5 cm",
+            "domain": "soil",
+            "description": "Hàm lượng carbon hữu cơ trung bình theo diện tích tỉnh ở tầng đất 0–5 cm từ SoilGrids.",
+            "default_unit": "g/kg",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "number",
+                "depth": "0-5cm",
+                "prediction": "mean",
+                "resolution_m": 1000
             }
         }
     ],
@@ -286,6 +396,76 @@
                     "indicator_code": "industrial_production_index",
                     "selector": {},
                     "source_unit": "điểm chỉ số",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "chc_chirps_v3",
+            "database": "CHIRPS v3",
+            "table": "annual_global_final",
+            "mappings": [
+                {
+                    "indicator_code": "annual_precipitation",
+                    "selector": {},
+                    "source_unit": "mm",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "isric_soilgrids",
+            "database": "SoilGrids 2.0",
+            "table": "soil_0_5cm_mean_1000m",
+            "mappings": [
+                {
+                    "indicator_code": "soil_ph_h2o_0_5cm",
+                    "selector": {
+                        "soil_property": {
+                            "code": "phh2o"
+                        }
+                    },
+                    "source_unit": "pH",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "soil_cec_0_5cm",
+                    "selector": {
+                        "soil_property": {
+                            "code": "cec"
+                        }
+                    },
+                    "source_unit": "cmol(c)/kg",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "soil_sand_0_5cm",
+                    "selector": {
+                        "soil_property": {
+                            "code": "sand"
+                        }
+                    },
+                    "source_unit": "%",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "soil_silt_0_5cm",
+                    "selector": {
+                        "soil_property": {
+                            "code": "silt"
+                        }
+                    },
+                    "source_unit": "%",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "soil_organic_carbon_0_5cm",
+                    "selector": {
+                        "soil_property": {
+                            "code": "soc"
+                        }
+                    },
+                    "source_unit": "g/kg",
                     "scale_factor": 1
                 }
             ]

@@ -1,0 +1,324 @@
+{
+    "version": 1,
+    "code": "vn_admin_pre_2025_63_to_2025_34",
+    "name": "Đối chiếu 63 tỉnh trước sắp xếp sang 34 tỉnh năm 2025",
+    "source_boundary_code": "vn_admin_pre_2025_63",
+    "target_boundary_code": "vn_admin_2025_34",
+    "effective_from": "2025-07-01",
+    "legal_basis": [
+        {
+            "document_number": "202/2025/QH15",
+            "title": "Nghị quyết về việc sắp xếp đơn vị hành chính cấp tỉnh năm 2025",
+            "url": "https://vanban.chinhphu.vn/?classid=1&docid=213930&orggroupid=1&pageid=27160"
+        },
+        {
+            "document_number": "19/2025/QĐ-TTg",
+            "title": "Quyết định ban hành Bảng danh mục và mã số các đơn vị hành chính Việt Nam",
+            "url": "https://vanban.chinhphu.vn/?classid=1&docid=214409&pageid=27160&typegroupid=5"
+        }
+    ],
+    "mappings": [
+        {
+            "target_admin_code": "01",
+            "target_admin_name": "Hà Nội",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "01", "admin_name": "Hà Nội", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "04",
+            "target_admin_name": "Cao Bằng",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "04", "admin_name": "Cao Bằng", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "08",
+            "target_admin_name": "Tuyên Quang",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "02", "admin_name": "Hà Giang", "allocation_weight": 1 },
+                { "admin_code": "08", "admin_name": "Tuyên Quang", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "11",
+            "target_admin_name": "Điện Biên",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "11", "admin_name": "Điện Biên", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "12",
+            "target_admin_name": "Lai Châu",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "12", "admin_name": "Lai Châu", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "14",
+            "target_admin_name": "Sơn La",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "14", "admin_name": "Sơn La", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "15",
+            "target_admin_name": "Lào Cai",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "10", "admin_name": "Lào Cai", "allocation_weight": 1 },
+                { "admin_code": "15", "admin_name": "Yên Bái", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "19",
+            "target_admin_name": "Thái Nguyên",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "06", "admin_name": "Bắc Kạn", "allocation_weight": 1 },
+                { "admin_code": "19", "admin_name": "Thái Nguyên", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "20",
+            "target_admin_name": "Lạng Sơn",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "20", "admin_name": "Lạng Sơn", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "22",
+            "target_admin_name": "Quảng Ninh",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "22", "admin_name": "Quảng Ninh", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "24",
+            "target_admin_name": "Bắc Ninh",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "24", "admin_name": "Bắc Giang", "allocation_weight": 1 },
+                { "admin_code": "27", "admin_name": "Bắc Ninh", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "25",
+            "target_admin_name": "Phú Thọ",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "17", "admin_name": "Hòa Bình", "allocation_weight": 1 },
+                { "admin_code": "25", "admin_name": "Phú Thọ", "allocation_weight": 1 },
+                { "admin_code": "26", "admin_name": "Vĩnh Phúc", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "31",
+            "target_admin_name": "Hải Phòng",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "30", "admin_name": "Hải Dương", "allocation_weight": 1 },
+                { "admin_code": "31", "admin_name": "Hải Phòng", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "33",
+            "target_admin_name": "Hưng Yên",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "33", "admin_name": "Hưng Yên", "allocation_weight": 1 },
+                { "admin_code": "34", "admin_name": "Thái Bình", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "37",
+            "target_admin_name": "Ninh Bình",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "35", "admin_name": "Hà Nam", "allocation_weight": 1 },
+                { "admin_code": "36", "admin_name": "Nam Định", "allocation_weight": 1 },
+                { "admin_code": "37", "admin_name": "Ninh Bình", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "38",
+            "target_admin_name": "Thanh Hoá",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "38", "admin_name": "Thanh Hóa", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "40",
+            "target_admin_name": "Nghệ An",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "40", "admin_name": "Nghệ An", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "42",
+            "target_admin_name": "Hà Tĩnh",
+            "relation_type": "unchanged",
+            "sources": [
+                { "admin_code": "42", "admin_name": "Hà Tĩnh", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "44",
+            "target_admin_name": "Quảng Trị",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "44", "admin_name": "Quảng Bình", "allocation_weight": 1 },
+                { "admin_code": "45", "admin_name": "Quảng Trị", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "46",
+            "target_admin_name": "Huế",
+            "relation_type": "unchanged",
+            "notes": "Phạm vi cấp tỉnh giữ nguyên; tên trong boundary cũ là Thừa Thiên Huế.",
+            "sources": [
+                { "admin_code": "46", "admin_name": "Thừa Thiên Huế", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "48",
+            "target_admin_name": "Đà Nẵng",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "48", "admin_name": "Đà Nẵng", "allocation_weight": 1 },
+                { "admin_code": "49", "admin_name": "Quảng Nam", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "51",
+            "target_admin_name": "Quảng Ngãi",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "51", "admin_name": "Quảng Ngãi", "allocation_weight": 1 },
+                { "admin_code": "62", "admin_name": "Kon Tum", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "52",
+            "target_admin_name": "Gia Lai",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "52", "admin_name": "Bình Định", "allocation_weight": 1 },
+                { "admin_code": "64", "admin_name": "Gia Lai", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "56",
+            "target_admin_name": "Khánh Hoà",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "56", "admin_name": "Khánh Hòa", "allocation_weight": 1 },
+                { "admin_code": "58", "admin_name": "Ninh Thuận", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "66",
+            "target_admin_name": "Đắk Lắk",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "54", "admin_name": "Phú Yên", "allocation_weight": 1 },
+                { "admin_code": "66", "admin_name": "Đắk Lắk", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "68",
+            "target_admin_name": "Lâm Đồng",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "60", "admin_name": "Bình Thuận", "allocation_weight": 1 },
+                { "admin_code": "67", "admin_name": "Đắk Nông", "allocation_weight": 1 },
+                { "admin_code": "68", "admin_name": "Lâm Đồng", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "75",
+            "target_admin_name": "Đồng Nai",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "70", "admin_name": "Bình Phước", "allocation_weight": 1 },
+                { "admin_code": "75", "admin_name": "Đồng Nai", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "79",
+            "target_admin_name": "Hồ Chí Minh",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "74", "admin_name": "Bình Dương", "allocation_weight": 1 },
+                { "admin_code": "77", "admin_name": "Bà Rịa - Vũng Tàu", "allocation_weight": 1 },
+                { "admin_code": "79", "admin_name": "Hồ Chí Minh", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "80",
+            "target_admin_name": "Tây Ninh",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "72", "admin_name": "Tây Ninh", "allocation_weight": 1 },
+                { "admin_code": "80", "admin_name": "Long An", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "82",
+            "target_admin_name": "Đồng Tháp",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "82", "admin_name": "Tiền Giang", "allocation_weight": 1 },
+                { "admin_code": "87", "admin_name": "Đồng Tháp", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "86",
+            "target_admin_name": "Vĩnh Long",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "83", "admin_name": "Bến Tre", "allocation_weight": 1 },
+                { "admin_code": "84", "admin_name": "Trà Vinh", "allocation_weight": 1 },
+                { "admin_code": "86", "admin_name": "Vĩnh Long", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "91",
+            "target_admin_name": "An Giang",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "89", "admin_name": "An Giang", "allocation_weight": 1 },
+                { "admin_code": "91", "admin_name": "Kiên Giang", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "92",
+            "target_admin_name": "Cần Thơ",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "92", "admin_name": "Cần Thơ", "allocation_weight": 1 },
+                { "admin_code": "93", "admin_name": "Hậu Giang", "allocation_weight": 1 },
+                { "admin_code": "94", "admin_name": "Sóc Trăng", "allocation_weight": 1 }
+            ]
+        },
+        {
+            "target_admin_code": "96",
+            "target_admin_name": "Cà Mau",
+            "relation_type": "whole_merge",
+            "sources": [
+                { "admin_code": "95", "admin_name": "Bạc Liêu", "allocation_weight": 1 },
+                { "admin_code": "96", "admin_name": "Cà Mau", "allocation_weight": 1 }
+            ]
+        }
+    ]
+}

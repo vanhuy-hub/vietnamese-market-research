@@ -1,0 +1,67 @@
+{
+    "version": 1,
+    "source_code": "nso_pxweb",
+    "boundary_code": "vn_admin_pre_2025_63",
+    "aliases": [
+        {
+            "source_name": "Huế",
+            "target_admin_code": "46",
+            "notes": "Tên nguồn mới của đơn vị có phạm vi địa lý tương ứng Thừa Thiên Huế trong bộ địa giới cũ."
+        },
+        {
+            "source_name": "Thừa Thiên - Huế",
+            "target_admin_code": "46",
+            "notes": "Biến thể tên có dấu gạch ngang của Thừa Thiên Huế."
+        },
+        {
+            "source_name": "TP. Hồ Chí Minh",
+            "target_admin_code": "79",
+            "notes": "Biến thể có tiền tố TP."
+        },
+        {
+            "source_name": "TP.Hồ Chí Minh",
+            "target_admin_code": "79",
+            "notes": "Biến thể có tiền tố TP. không có khoảng trắng."
+        }
+    ],
+    "not_applicable": [
+        {
+            "source_name": "CẢ NƯỚC",
+            "notes": "Phạm vi quốc gia, không phải một admin_area cấp tỉnh."
+        },
+        {
+            "source_name": "Không xác định",
+            "notes": "Nguồn không xác định được đơn vị hành chính."
+        },
+        {
+            "source_name": "Đồng bằng sông Hồng",
+            "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+        },
+        {
+            "source_name": "Trung du và miền núi phía Bắc",
+            "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+        },
+        {
+            "source_name": "Bắc Trung Bộ và Duyên hải miền Trung",
+            "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+        },
+        {
+            "source_name": "Tây Nguyên",
+            "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+        },
+        {
+            "source_name": "Đông Nam Bộ",
+            "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+        },
+        {
+            "source_name": "Đồng bằng sông Cửu Long",
+            "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+        }
+    ],
+    "unresolved": [
+        {
+            "source_name": "Hà Tây",
+            "notes": "Đơn vị hành chính lịch sử đã nhập vào Hà Nội; chưa có boundary set lịch sử tương ứng nên không tự động map."
+        }
+    ]
+}
