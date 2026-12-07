@@ -1,5 +1,5 @@
 :root {
-  font-family: Roboto, "Segoe UI", Arial, sans-serif;
+  font-family: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
   color: #222;
   background: #f5f7fa;
   font-synthesis: none;
@@ -13,6 +13,8 @@
   --color-border: #dfe8e1;
   --color-surface: #fff;
   --color-background: #f5f7fa;
+  --font-sans: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
+  --font-display: "Be Vietnam Pro", "Segoe UI", Arial, sans-serif;
 }
 
 * {
@@ -41,8 +43,8 @@ h3,
 h4,
 h5,
 h6 {
-  font-family: Roboto, "Segoe UI", Arial, sans-serif;
-  letter-spacing: normal;
+  font-family: var(--font-display);
+  letter-spacing: -0.025em;
   text-wrap: balance;
 }
 

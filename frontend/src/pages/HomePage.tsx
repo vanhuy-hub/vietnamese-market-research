@@ -7,53 +7,126 @@
  * lượng tỉnh/xã để tránh sai khi boundary set thay đổi.
  * Thư viện: React Router để đọc loader data và tạo link.
  */
+import { useCallback, useState } from 'react'
 import { Link, useLoaderData } from 'react-router'
 
 import { GeographyStats } from '../components/GeographyStats'
 import { GlobalPlaceSearch } from '../components/GlobalPlaceSearch'
+import { MarketHighlightsSection } from '../components/MarketHighlightsSection'
+import { MarketScreeningSection } from '../components/MarketScreeningSection'
+import { NationalMarketMapSection } from '../components/NationalMarketMapSection'
 import { ProvinceCard } from '../components/ProvinceCard'
+import { VIETNAM_HERO_IMAGE } from '../data/provinceImages'
 import type {
   GeographySummary,
   ProvinceSummary,
 } from '../types/geography'
+import type { MarketIndicatorSummary } from '../types/market'
 
 interface HomeLoaderData {
   summary: GeographySummary
   provinces: ProvinceSummary[]
+  marketYears: number[]
+  availableIndicators: MarketIndicatorSummary[]
+  boundaryCode: string
 }
 
 export function HomePage() {
-  const { summary, provinces } = useLoaderData() as HomeLoaderData
+  const {
+    summary,
+    provinces,
+    marketYears,
+    availableIndicators,
+    boundaryCode,
+  } = useLoaderData() as HomeLoaderData
+  const [selectedAreaID, setSelectedAreaID] = useState<number | null>(
+    provinces[0]?.id ?? null,
+  )
+  const effectiveSelectedAreaID = provinces.some(
+    (province) => province.id === selectedAreaID,
+  )
+    ? selectedAreaID
+    : provinces[0]?.id ?? null
+  const selectedProvince = provinces.find(
+    (province) => province.id === effectiveSelectedAreaID,
+  )
   const featuredProvinces = provinces.slice(0, 6)
+  const accessToken = import.meta.env.WEMAP_ACCESS_TOKEN ?? ''
+  const latestMarketYear = marketYears.at(-1) ?? null
+  const totalChildAreas =
+    summary.commune_count + summary.ward_count + summary.special_zone_count
+  const handleMapSelection = useCallback((areaID: number) => {
+    setSelectedAreaID(areaID)
+  }, [])
 
   return (
-    <>
-      <section className="hero-section">
-        <div className="hero-copy">
-          <span className="eyebrow">Vietnam market intelligence</span>
-          <h1>Hiểu thị trường Việt Nam từ từng địa phương</h1>
+    <div className="home-page">
+      <section className="hero-section home-hero-banner">
+        <img
+          className="home-hero-background"
+          src={VIETNAM_HERO_IMAGE}
+          alt="Việt Nam của tôi"
+          referrerPolicy="no-referrer"
+        />
+        <div className="home-hero-content">
+          <span className="home-hero-kicker">VN · Tra cứu toàn quốc</span>
+          <h1>
+            Tra cứu {summary.province_count} tỉnh, thành phố Việt Nam
+          </h1>
           <p>
-            Tra cứu địa giới, bản đồ và hồ sơ tỉnh, xã/phường. Các lớp dân số,
-            doanh nghiệp và công nghiệp sẽ được bổ sung theo năm và nguồn dữ
-            liệu.
+            Bản đồ, hồ sơ kinh tế và dữ liệu hành chính trên cùng một nền tảng
+            có nguồn gốc rõ ràng.
           </p>
-
-          <div className="hero-actions">
-            <Link className="primary-button" to="/dia-phuong">
-              Khám phá {summary.province_count} tỉnh, thành phố
-            </Link>
+          <div className="home-hero-summary" aria-label="Thống kê địa giới">
+            <span>
+              <strong>{summary.province_count}</strong> Tỉnh/TP
+            </span>
+            <i aria-hidden="true">•</i>
+            <span>
+              <strong>{totalChildAreas.toLocaleString('vi-VN')}</strong>{' '}
+              Đơn vị cấp xã
+            </span>
           </div>
-        </div>
-
-        <div className="hero-search-card">
-          <span className="eyebrow">Tra cứu nhanh</span>
-          <h2>Tìm tỉnh, xã hoặc phường</h2>
-          <p>Nhập ít nhất hai ký tự rồi chọn đúng địa phương từ kết quả.</p>
-          <GlobalPlaceSearch />
         </div>
       </section>
 
+      <section className="home-search-strip" aria-label="Tra cứu nhanh">
+        <div>
+          <span className="eyebrow">Tìm kiếm địa phương</span>
+          <strong>Tìm tỉnh, xã hoặc phường</strong>
+        </div>
+        <GlobalPlaceSearch />
+        <Link className="primary-button" to="/dia-phuong">
+          Xem danh bạ địa phương
+        </Link>
+      </section>
+
       <GeographyStats summary={summary} />
+
+      <NationalMarketMapSection
+        accessToken={accessToken}
+        boundaryCode={boundaryCode}
+        indicators={availableIndicators}
+        years={marketYears}
+        selectedAreaID={effectiveSelectedAreaID}
+        onSelectArea={handleMapSelection}
+      />
+
+      {selectedProvince && (
+        <MarketHighlightsSection
+          key={`home-highlights-${selectedProvince.id}-${latestMarketYear ?? 'empty'}`}
+          areaID={selectedProvince.id}
+          areaName={selectedProvince.full_name}
+          year={latestMarketYear}
+        />
+      )}
+
+      <MarketScreeningSection
+        key={`home-screening-${boundaryCode}`}
+        boundaryCode={boundaryCode}
+        indicators={availableIndicators}
+        years={marketYears}
+      />
 
       <section className="content-section">
         <div className="section-heading section-heading-row">
@@ -62,7 +135,7 @@ export function HomePage() {
             <h2>Bắt đầu khám phá</h2>
           </div>
           <Link className="text-link" to="/dia-phuong">
-            Xem tất cả tỉnh, thành phố →
+            Xem tất cả tỉnh, thành phố
           </Link>
         </div>
 
@@ -90,6 +163,6 @@ export function HomePage() {
           <p>So sánh và sàng lọc địa bàn theo nhu cầu nghiên cứu đầu tư.</p>
         </article>
       </section>
-    </>
+    </div>
   )
 }
