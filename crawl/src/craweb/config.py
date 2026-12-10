@@ -4,6 +4,8 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+from .env import load_project_env
+
 
 @dataclass(frozen=True)
 class Settings:
@@ -19,6 +21,7 @@ class Settings:
 
     @classmethod
     def from_env(cls) -> "Settings":
+        load_project_env()
         return cls(
             base_url=os.getenv("CRAWEB_BASE_URL", cls.base_url).rstrip("/"),
             web_base_url=os.getenv(

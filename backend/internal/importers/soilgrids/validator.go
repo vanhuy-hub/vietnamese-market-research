@@ -39,6 +39,9 @@ func LoadArtifact(directory string) (Artifact, error) {
 	if err := json.Unmarshal(payload, &manifest); err != nil {
 		return Artifact{}, fmt.Errorf("decode manifest: %w", err)
 	}
+	if manifest.GeographyAdminLevel == 0 {
+		manifest.GeographyAdminLevel = 1
+	}
 	if err := validateManifest(manifest); err != nil {
 		return Artifact{}, err
 	}
@@ -89,6 +92,9 @@ func validateManifest(manifest Manifest) error {
 	if len(manifest.PropertyCodes) == 0 || manifest.BatchCount != len(manifest.PropertyCodes) || manifest.ExpectedAreaCount <= 0 {
 		return errors.New("manifest property/area counts are invalid")
 	}
+	if level := manifestAdminLevel(manifest); level != 1 && level != 3 {
+		return fmt.Errorf("geography_admin_level must be 1 or 3, got %d", level)
+	}
 	seen := map[string]bool{}
 	for _, code := range manifest.PropertyCodes {
 		code = strings.TrimSpace(code)
@@ -98,8 +104,8 @@ func validateManifest(manifest Manifest) error {
 		seen[code] = true
 	}
 	expected := int64(len(manifest.PropertyCodes) * manifest.ExpectedAreaCount)
-	if manifest.ExpectedCells != expected || manifest.RowCount != expected || manifest.IncludeNulls {
-		return fmt.Errorf("manifest must contain exactly %d non-null cells", expected)
+	if manifest.ExpectedCells != expected || manifest.RowCount != expected {
+		return fmt.Errorf("manifest must contain exactly %d cells", expected)
 	}
 	for label, value := range map[string]string{
 		"source_manifest_sha256": manifest.SourceManifestSHA256,
@@ -167,15 +173,33 @@ func readRows(path string, manifest Manifest) ([]Observation, error) {
 			return nil, fmt.Errorf("line %d invalid source_row_index", line)
 		}
 		level, err := strconv.Atoi(valueAt("geo_level"))
-		if err != nil || level != 1 || valueAt("geo_code") == "" || valueAt("geo_name") == "" {
+		expectedLevel := manifestAdminLevel(manifest)
+		if err != nil || level != int(expectedLevel) || valueAt("geo_code") == "" || valueAt("geo_name") == "" {
 			return nil, fmt.Errorf("line %d invalid geography", line)
 		}
 		if valueAt("period_code") != "" || valueAt("period_label") != "" || valueAt("period_year") != "" {
 			return nil, fmt.Errorf("line %d SoilGrids period fields must be blank", line)
 		}
-		number, err := strconv.ParseFloat(valueAt("value"), 64)
-		if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 {
-			return nil, fmt.Errorf("line %d invalid soil value", line)
+		rawValue := valueAt("value")
+		var number float64
+		if rawValue == "" {
+			if !manifest.IncludeNulls || valueAt("status") != "no_coverage" {
+				return nil, fmt.Errorf(
+					"line %d null soil value requires include_nulls and status=no_coverage",
+					line,
+				)
+			}
+		} else {
+			number, err = strconv.ParseFloat(rawValue, 64)
+			if err != nil || math.IsNaN(number) || math.IsInf(number, 0) || number < 0 {
+				return nil, fmt.Errorf("line %d invalid soil value", line)
+			}
+			if valueAt("status") == "no_coverage" {
+				return nil, fmt.Errorf(
+					"line %d status=no_coverage requires a null value",
+					line,
+				)
+			}
 		}
 		var dimensions struct {
 			SoilProperty struct {
@@ -196,22 +220,22 @@ func readRows(path string, manifest Manifest) ([]Observation, error) {
 		if propertyBatches[propertyCode] != batch {
 			return nil, fmt.Errorf("line %d property does not match source_batch", line)
 		}
-		if propertyCode == "phh2o" && number > 14 {
+		if rawValue != "" && propertyCode == "phh2o" && number > 14 {
 			return nil, fmt.Errorf("line %d pH exceeds 14", line)
 		}
-		if (propertyCode == "clay" || propertyCode == "sand" || propertyCode == "silt") && number > 100 {
+		if rawValue != "" && (propertyCode == "clay" || propertyCode == "sand" || propertyCode == "silt") && number > 100 {
 			return nil, fmt.Errorf("line %d texture percentage exceeds 100", line)
 		}
 		sourceKey := fmt.Sprintf("%d/%d", batch, rowIndex)
 		propertyAreaKey := propertyCode + "/" + valueAt("geo_code")
 		if seenSource[sourceKey] || seenPropertyArea[propertyAreaKey] {
-			return nil, fmt.Errorf("line %d duplicates source row or property/province", line)
+			return nil, fmt.Errorf("line %d duplicates source row or property/area", line)
 		}
 		seenSource[sourceKey], seenPropertyArea[propertyAreaKey] = true, true
 		counts[propertyCode]++
 		rows = append(rows, Observation{
 			batch, rowIndex, valueAt("geo_code"), valueAt("geo_name"), int16(level),
-			valueAt("value"), valueAt("status"), valueAt("dimensions"), propertyCode, depthCode,
+			rawValue, valueAt("status"), valueAt("dimensions"), propertyCode, depthCode,
 		})
 	}
 	if int64(len(rows)) != manifest.RowCount {
@@ -219,10 +243,19 @@ func readRows(path string, manifest Manifest) ([]Observation, error) {
 	}
 	for _, code := range manifest.PropertyCodes {
 		if counts[code] != manifest.ExpectedAreaCount {
-			return nil, fmt.Errorf("property %s has %d provinces; expected %d", code, counts[code], manifest.ExpectedAreaCount)
+			return nil, fmt.Errorf("property %s has %d areas; expected %d", code, counts[code], manifest.ExpectedAreaCount)
 		}
 	}
 	return rows, nil
+}
+
+// manifestAdminLevel preserves compatibility with province artifacts produced
+// before geography_admin_level was added to the manifest.
+func manifestAdminLevel(manifest Manifest) int16 {
+	if manifest.GeographyAdminLevel == 0 {
+		return 1
+	}
+	return manifest.GeographyAdminLevel
 }
 
 func safePath(root, relative string) (string, error) {

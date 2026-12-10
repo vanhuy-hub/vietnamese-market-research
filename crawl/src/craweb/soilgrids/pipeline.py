@@ -3,22 +3,22 @@ Mục đích:
     Điều phối end-to-end 18 raster SoilGrids thành Silver CSV 0–30 cm.
 
 Luồng xử lý:
-    1. Kiểm tra đủ raster và 34 polygon.
-    2. Cắt từng raster, tính mean theo tỉnh và quy đổi đơn vị.
+    1. Kiểm tra đủ raster và polygon theo admin_level.
+    2. Cắt từng raster, tính mean theo địa giới và quy đổi đơn vị.
     3. Gộp ba tầng sâu theo độ dày 5/10/15 cm.
     4. Ghi observations.csv, boundary snapshot, source manifest và checksum.
 
 Logic lõi:
     Trung bình 0–30 cm được cân theo độ dày tầng; mỗi thuộc tính tạo đúng một
-    observation cho mỗi tỉnh. Dữ liệu đất là snapshot tĩnh nên period để trống.
+    observation cho mỗi địa giới. Dữ liệu đất là snapshot tĩnh nên period để trống.
 
 Thư viện:
     Standard library: csv, dataclasses, datetime, json, pathlib.
     Project modules: boundaries, discovery, models, raster.
 
 Input/Output:
-    Input: 18 GeoTIFF SoilGrids và GeoJSON 34 tỉnh EPSG:4326.
-    Output: Silver artifact 204 dòng cùng lineage/checksum đầy đủ.
+    Input: GeoTIFF SoilGrids và GeoJSON địa giới EPSG:4326.
+    Output: Silver artifact cùng lineage/checksum đầy đủ.
 
 Lưu ý:
     Thư mục `.partial` chỉ được đổi thành snapshot hoàn chỉnh sau mọi validation.
@@ -36,7 +36,7 @@ from typing import Any
 from .boundaries import load_boundaries, write_boundary_snapshot
 from .discovery import discover_rasters, sha256_file
 from .models import DEPTHS, SOIL_PROPERTIES, SoilObservation
-from .raster import extract_province_means
+from .raster import extract_area_means
 
 
 CSV_COLUMNS = [
@@ -52,18 +52,25 @@ class PipelineOptions:
     boundary_file: Path
     output_root: Path
     boundary_set_code: str = "vn_admin_2025_34"
+    admin_level: int = 1
     expected_area_count: int = 34
     property_codes: tuple[str, ...] = tuple(item.code for item in SOIL_PROPERTIES)
     depth_codes: tuple[str, ...] = tuple(item.code for item in DEPTHS)
 
 
 def validate_inputs(options: PipelineOptions) -> dict[str, Any]:
+    _validate_options(options)
     properties, depths, target_depth = _selected_catalog(options)
     rasters = discover_rasters(options.input_root, options.property_codes, options.depth_codes)
-    boundaries = load_boundaries(options.boundary_file, options.expected_area_count)
+    boundaries = load_boundaries(
+        options.boundary_file,
+        options.expected_area_count,
+        options.admin_level,
+    )
     return {
         "raster_count": len(rasters),
-        "province_count": len(boundaries),
+        "area_count": len(boundaries),
+        "admin_level": options.admin_level,
         "properties": [item.code for item in properties],
         "depths": [item.code for item in depths],
         "target_depth": target_depth,
@@ -72,9 +79,14 @@ def validate_inputs(options: PipelineOptions) -> dict[str, Any]:
 
 
 def run_pipeline(options: PipelineOptions) -> Path:
+    _validate_options(options)
     properties, depths, target_depth = _selected_catalog(options)
     rasters = discover_rasters(options.input_root, options.property_codes, options.depth_codes)
-    boundaries = load_boundaries(options.boundary_file, options.expected_area_count)
+    boundaries = load_boundaries(
+        options.boundary_file,
+        options.expected_area_count,
+        options.admin_level,
+    )
     stamp = datetime.now(timezone.utc).strftime("%Y%m%dT%H%M%SZ")
     final_dir = options.output_root / stamp
     partial_dir = options.output_root / f"{stamp}.partial"
@@ -85,7 +97,7 @@ def run_pipeline(options: PipelineOptions) -> Path:
     boundary_path = partial_dir / "boundaries.geojson"
     write_boundary_snapshot(boundary_path, boundaries)
     boundary_sha = sha256_file(boundary_path)
-    raw_values: dict[tuple[str, str, str], float] = {}
+    raw_values: dict[tuple[str, str, str], float | None] = {}
     source_files: list[dict[str, Any]] = []
 
     for raster_file in rasters:
@@ -93,7 +105,7 @@ def run_pipeline(options: PipelineOptions) -> Path:
             partial_dir / "clipped" / raster_file.property_code /
             raster_file.path.name
         )
-        means, metadata = extract_province_means(
+        means, metadata = extract_area_means(
             raster_file.path, clipped_path, boundaries,
         )
         soil_property = next(
@@ -101,7 +113,9 @@ def run_pipeline(options: PipelineOptions) -> Path:
         )
         for geo_code, raw_mean in means.items():
             raw_values[(raster_file.property_code, raster_file.depth_code, geo_code)] = (
-                raw_mean / soil_property.conversion_factor
+                None
+                if raw_mean is None
+                else raw_mean / soil_property.conversion_factor
             )
         source_files.append(
             {
@@ -133,6 +147,7 @@ def run_pipeline(options: PipelineOptions) -> Path:
             "depths": [asdict(item) for item in depths],
             "target_depth": target_depth,
             "boundary_set_code": options.boundary_set_code,
+            "admin_level": options.admin_level,
             "boundary_snapshot": boundary_path.name,
             "boundary_snapshot_sha256": boundary_sha,
             "source_files": source_files,
@@ -142,6 +157,11 @@ def run_pipeline(options: PipelineOptions) -> Path:
                     "none" if len(depths) == 1 else "thickness_weighted_mean"
                 ),
                 "negative_values": "converted_to_nodata",
+                "no_coverage": "null_value_with_status",
+                "spatial_caveat": (
+                    "SoilGrids is a 1000 m grid; values are zonal estimates "
+                    "and adjacent small areas may share source cells"
+                ),
             },
         },
     )
@@ -155,6 +175,7 @@ def run_pipeline(options: PipelineOptions) -> Path:
             "status": "completed",
             "created_at": datetime.now(timezone.utc).isoformat(),
             "source_snapshot": stamp,
+            "geography_admin_level": options.admin_level,
             "source": {
                 "code": "isric_soilgrids",
                 "name": "ISRIC SoilGrids 2.0",
@@ -165,13 +186,17 @@ def run_pipeline(options: PipelineOptions) -> Path:
             "dataset": {
                 "source_database": "SoilGrids 2.0",
                 "source_table": f"soil_{target_depth.replace('-', '_')}_mean_1000m",
-                "title": f"SoilGrids {target_depth} properties by current Vietnam provinces",
+                "title": (
+                    f"SoilGrids {target_depth} properties by current Vietnam "
+                    "administrative areas"
+                ),
                 "domain": "soil",
                 "dimensions": ["soil_property", "depth", "prediction", "resolution_m"],
                 "geography_boundary_set_code": options.boundary_set_code,
                 "metadata": {
                     "depth": target_depth, "prediction": "mean",
                     "resolution_m": 1000,
+                    "supported_admin_levels": [1, 3],
                     "depth_aggregation": (
                         "none" if len(depths) == 1 else "thickness_weighted_mean"
                     ),
@@ -187,7 +212,7 @@ def run_pipeline(options: PipelineOptions) -> Path:
             "expected_area_count": options.expected_area_count,
             "expected_cells": len(properties) * options.expected_area_count,
             "row_count": len(observations),
-            "include_nulls": False,
+            "include_nulls": options.admin_level == 3,
         },
     )
     partial_dir.replace(final_dir)
@@ -195,7 +220,7 @@ def run_pipeline(options: PipelineOptions) -> Path:
 
 
 def _combine_depths(
-    raw_values: dict[tuple[str, str, str], float],
+    raw_values: dict[tuple[str, str, str], float | None],
     boundaries: list[Any],
     properties: tuple[Any, ...],
     depths: tuple[Any, ...],
@@ -208,16 +233,24 @@ def _combine_depths(
         )
         for row_index, boundary in enumerate(boundaries):
             weighted = 0.0
+            missing_coverage = False
             for depth in depths:
                 key = (soil_property.code, depth.code, boundary.code)
                 if key not in raw_values:
                     raise ValueError(f"missing zonal value for {key}")
-                weighted += raw_values[key] * depth.thickness_cm / total_depth
+                value = raw_values[key]
+                if value is None:
+                    missing_coverage = True
+                    break
+                weighted += value * depth.thickness_cm / total_depth
             observations.append(
                 SoilObservation(
                     batch, row_index, boundary.code, boundary.name,
+                    boundary.admin_level,
                     soil_property.code, soil_property.label, soil_property.unit,
-                    weighted, source_names,
+                    None if missing_coverage else weighted,
+                    "no_coverage" if missing_coverage else "",
+                    source_names,
                 )
             )
     return observations
@@ -234,11 +267,19 @@ def _validate_observations(
     seen: set[tuple[str, str]] = set()
     for item in observations:
         key = (item.property_code, item.geo_code)
-        if key in seen or item.value < 0:
+        if key in seen or (item.value is not None and item.value < 0):
             raise ValueError(f"duplicate or invalid observation {key}")
-        if item.property_code == "phh2o" and item.value > 14:
-            raise ValueError(f"pH exceeds 14 for province {item.geo_code}")
-        if item.property_code in {"clay", "sand", "silt"} and item.value > 100:
+        if item.value is None and item.status != "no_coverage":
+            raise ValueError(f"null observation must be no_coverage: {key}")
+        if item.value is not None and item.status == "no_coverage":
+            raise ValueError(f"no_coverage observation must be null: {key}")
+        if item.property_code == "phh2o" and item.value is not None and item.value > 14:
+            raise ValueError(f"pH exceeds 14 for area {item.geo_code}")
+        if (
+            item.property_code in {"clay", "sand", "silt"}
+            and item.value is not None
+            and item.value > 100
+        ):
             raise ValueError(f"texture percentage exceeds 100 for {key}")
         seen.add(key)
 
@@ -250,6 +291,7 @@ def _write_csv(path: Path, observations: list[SoilObservation], boundary_set_cod
         writer.writeheader()
         for item in observations:
             dimensions = {
+                "admin_level": item.admin_level,
                 "boundary_set_code": boundary_set_code,
                 "soil_property": {"code": item.property_code, "label": item.property_label},
                 "depth": {"code": _observation_depth(item), "label": _observation_depth(item)},
@@ -267,7 +309,9 @@ def _write_csv(path: Path, observations: list[SoilObservation], boundary_set_cod
                     "source_row_index": item.source_row_index,
                     "period_code": "", "period_label": "", "period_year": "",
                     "geo_code": item.geo_code, "geo_name": item.geo_name,
-                    "geo_level": 1, "value": f"{item.value:.6f}", "status": "",
+                    "geo_level": item.admin_level,
+                    "value": "" if item.value is None else f"{item.value:.6f}",
+                    "status": item.status,
                     "dimensions": json.dumps(dimensions, ensure_ascii=False, sort_keys=True, separators=(",", ":")),
                 }
             )
@@ -296,7 +340,7 @@ def _observation_depth(item: SoilObservation) -> str:
 
 
 # Giữ alias cho test/caller cũ của pipeline đầy đủ 0–30 cm.
-def _combine_topsoil(raw_values: dict[tuple[str, str, str], float], boundaries: list[Any]) -> list[SoilObservation]:
+def _combine_topsoil(raw_values: dict[tuple[str, str, str], float | None], boundaries: list[Any]) -> list[SoilObservation]:
     return _combine_depths(raw_values, boundaries, SOIL_PROPERTIES, DEPTHS)
 
 
@@ -307,3 +351,10 @@ def _write_json(path: Path, payload: dict[str, Any]) -> None:
         encoding="utf-8",
     )
     temporary.replace(path)
+
+
+def _validate_options(options: PipelineOptions) -> None:
+    if options.admin_level not in {1, 3}:
+        raise ValueError("SoilGrids admin_level must be 1 or 3")
+    if options.expected_area_count <= 0:
+        raise ValueError("expected_area_count must be positive")

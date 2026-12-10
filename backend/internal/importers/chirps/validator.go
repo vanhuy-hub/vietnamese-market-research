@@ -39,6 +39,9 @@ func LoadArtifact(directory string) (Artifact, error) {
 	if err := json.Unmarshal(payload, &manifest); err != nil {
 		return Artifact{}, fmt.Errorf("decode manifest: %w", err)
 	}
+	if manifest.GeographyAdminLevel == 0 {
+		manifest.GeographyAdminLevel = 1
+	}
 	if err := validateManifest(manifest); err != nil {
 		return Artifact{}, err
 	}
@@ -85,6 +88,9 @@ func validateManifest(m Manifest) error {
 	if m.ExpectedAreaCount <= 0 || len(m.Years) == 0 || m.BatchCount != len(m.Years) {
 		return errors.New("manifest year/area counts are invalid")
 	}
+	if level := manifestAdminLevel(m); level != 1 && level != 3 {
+		return fmt.Errorf("geography_admin_level must be 1 or 3, got %d", level)
+	}
 	seenYears := map[int]bool{}
 	for _, year := range m.Years {
 		if year < 1981 || year > 2200 || seenYears[year] {
@@ -93,8 +99,8 @@ func validateManifest(m Manifest) error {
 		seenYears[year] = true
 	}
 	expected := int64(m.ExpectedAreaCount * len(m.Years))
-	if m.ExpectedCells != expected || m.RowCount != expected || m.IncludeNulls {
-		return fmt.Errorf("manifest must contain exactly %d non-null cells", expected)
+	if m.ExpectedCells != expected || m.RowCount != expected {
+		return fmt.Errorf("manifest must contain exactly %d cells", expected)
 	}
 	for label, value := range map[string]string{
 		"source_manifest_sha256": m.SourceManifestSHA256,
@@ -162,12 +168,33 @@ func readObservations(path string, manifest Manifest) ([]Observation, error) {
 			return nil, fmt.Errorf("line %d invalid period_year", line)
 		}
 		geoLevel, err := strconv.Atoi(valueAt("geo_level"))
-		if err != nil || geoLevel != 1 {
-			return nil, fmt.Errorf("line %d geo_level must be 1", line)
+		expectedLevel := manifestAdminLevel(manifest)
+		if err != nil || geoLevel != int(expectedLevel) {
+			return nil, fmt.Errorf(
+				"line %d geo_level must be %d",
+				line,
+				expectedLevel,
+			)
 		}
-		numeric, err := strconv.ParseFloat(valueAt("value"), 64)
-		if err != nil || math.IsNaN(numeric) || math.IsInf(numeric, 0) || numeric < 0 {
-			return nil, fmt.Errorf("line %d invalid precipitation value", line)
+		rawValue := valueAt("value")
+		if rawValue == "" {
+			if !manifest.IncludeNulls || valueAt("status") != "no_coverage" {
+				return nil, fmt.Errorf(
+					"line %d null precipitation requires include_nulls and status=no_coverage",
+					line,
+				)
+			}
+		} else {
+			numeric, err := strconv.ParseFloat(rawValue, 64)
+			if err != nil || math.IsNaN(numeric) || math.IsInf(numeric, 0) || numeric < 0 {
+				return nil, fmt.Errorf("line %d invalid precipitation value", line)
+			}
+			if valueAt("status") == "no_coverage" {
+				return nil, fmt.Errorf(
+					"line %d status=no_coverage requires a null value",
+					line,
+				)
+			}
 		}
 		if valueAt("period_code") != strconv.Itoa(year) || valueAt("period_label") != strconv.Itoa(year) || valueAt("geo_code") == "" || valueAt("geo_name") == "" {
 			return nil, fmt.Errorf("line %d has inconsistent period or geography", line)
@@ -179,21 +206,30 @@ func readObservations(path string, manifest Manifest) ([]Observation, error) {
 		sourceKey := fmt.Sprintf("%d/%d", batch, rowIndex)
 		areaYearKey := fmt.Sprintf("%d/%d", areaID, year)
 		if seenSource[sourceKey] || seenAreaYear[areaYearKey] {
-			return nil, fmt.Errorf("line %d duplicates source row or province/year", line)
+			return nil, fmt.Errorf("line %d duplicates source row or area/year", line)
 		}
 		seenSource[sourceKey], seenAreaYear[areaYearKey] = true, true
 		counts[year]++
-		rows = append(rows, Observation{batch, rowIndex, areaID, valueAt("period_code"), valueAt("period_label"), int16(year), valueAt("geo_code"), valueAt("geo_name"), int16(geoLevel), valueAt("value"), valueAt("status"), valueAt("dimensions")})
+		rows = append(rows, Observation{batch, rowIndex, areaID, valueAt("period_code"), valueAt("period_label"), int16(year), valueAt("geo_code"), valueAt("geo_name"), int16(geoLevel), rawValue, valueAt("status"), valueAt("dimensions")})
 	}
 	if int64(len(rows)) != manifest.RowCount {
 		return nil, fmt.Errorf("CSV row count is %d; expected %d", len(rows), manifest.RowCount)
 	}
 	for _, year := range manifest.Years {
 		if counts[year] != manifest.ExpectedAreaCount {
-			return nil, fmt.Errorf("year %d has %d provinces; expected %d", year, counts[year], manifest.ExpectedAreaCount)
+			return nil, fmt.Errorf("year %d has %d areas; expected %d", year, counts[year], manifest.ExpectedAreaCount)
 		}
 	}
 	return rows, nil
+}
+
+// manifestAdminLevel keeps artifacts produced before this field was added
+// compatible: the original CHIRPS pipeline only emitted province rows.
+func manifestAdminLevel(manifest Manifest) int16 {
+	if manifest.GeographyAdminLevel == 0 {
+		return 1
+	}
+	return manifest.GeographyAdminLevel
 }
 
 func safeArtifactPath(root, relative string) (string, error) {

@@ -4,7 +4,8 @@
  * Input: từ khóa, mã hành chính và AbortSignal từ route/component.
  * Output: dữ liệu đã được gắn type, không chứa chi tiết HTTP.
  * Luồng: tạo URL an toàn -> fetch -> đọc envelope { data } -> chuẩn hóa lỗi.
- * Logic lõi: danh sách luôn nhẹ; geometry chỉ được tải ở API detail.
+ * Logic lõi: danh sách luôn nhẹ; geometry chỉ tải ở API detail hoặc endpoint
+ * FeatureCollection cấp xã dành riêng cho bản đồ hành chính.
  * Thư viện: Web Fetch API và URLSearchParams, không cần dependency HTTP khác.
  * Lưu ý: VITE_API_URL được đóng vào bundle tại thời điểm build frontend.
  */
@@ -16,6 +17,7 @@ import type {
   ProvinceDetail,
   ProvinceSummary,
   WardDetail,
+  WardBoundaryFeatureCollection,
   WardSummary,
 } from '../types/geography'
 
@@ -198,6 +200,16 @@ export function listProvinceWards(
 ): Promise<WardSummary[]> {
   return getData<WardSummary[]>(
     `/api/v1/provinces/${encodeURIComponent(provinceCode)}/wards`,
+    signal,
+  )
+}
+
+export function getProvinceWardBoundaries(
+  provinceCode: string,
+  signal?: AbortSignal,
+): Promise<WardBoundaryFeatureCollection> {
+  return getData<WardBoundaryFeatureCollection>(
+    `/api/v1/provinces/${encodeURIComponent(provinceCode)}/wards/map`,
     signal,
   )
 }

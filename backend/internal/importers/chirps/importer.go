@@ -28,12 +28,23 @@ func Import(ctx context.Context, pool *pgxpool.Pool, directory string) (ImportRe
 		return ImportResult{}, fmt.Errorf("begin CHIRPS import: %w", err)
 	}
 	defer tx.Rollback(context.Background())
-	boundarySetID, areas, err := loadAdminAreas(ctx, tx, artifact.Manifest.Dataset.GeographyBoundarySetCode)
+	adminLevel := manifestAdminLevel(artifact.Manifest)
+	boundarySetID, areas, err := loadAdminAreas(
+		ctx,
+		tx,
+		artifact.Manifest.Dataset.GeographyBoundarySetCode,
+		adminLevel,
+	)
 	if err != nil {
 		return ImportResult{}, err
 	}
 	if len(areas) != artifact.Manifest.ExpectedAreaCount {
-		return ImportResult{}, fmt.Errorf("boundary set has %d provinces; expected %d", len(areas), artifact.Manifest.ExpectedAreaCount)
+		return ImportResult{}, fmt.Errorf(
+			"boundary set has %d areas at admin_level=%d; expected %d",
+			len(areas),
+			adminLevel,
+			artifact.Manifest.ExpectedAreaCount,
+		)
 	}
 	for _, row := range artifact.Rows {
 		area, ok := areas[row.AdminAreaID]
@@ -61,13 +72,17 @@ func Import(ctx context.Context, pool *pgxpool.Pool, directory string) (ImportRe
 		if status != "completed" {
 			return ImportResult{}, fmt.Errorf("existing import run has status %q", status)
 		}
-		return ImportResult{ImportRunID: runID, Skipped: true}, nil
+		return ImportResult{ImportRunID: runID, AdminLevel: adminLevel, Skipped: true}, nil
 	}
 	copyRows := make([][]any, 0, len(artifact.Rows))
 	for _, row := range artifact.Rows {
-		var value pgtype.Numeric
-		if err := value.ScanScientific(row.Value); err != nil {
-			return ImportResult{}, fmt.Errorf("parse precipitation %q: %w", row.Value, err)
+		var value any
+		if strings.TrimSpace(row.Value) != "" {
+			var numeric pgtype.Numeric
+			if err := numeric.ScanScientific(row.Value); err != nil {
+				return ImportResult{}, fmt.Errorf("parse precipitation %q: %w", row.Value, err)
+			}
+			value = numeric
 		}
 		var status any
 		if strings.TrimSpace(row.Status) != "" {
@@ -92,11 +107,18 @@ func Import(ctx context.Context, pool *pgxpool.Pool, directory string) (ImportRe
 	if err := tx.Commit(ctx); err != nil {
 		return ImportResult{}, fmt.Errorf("commit CHIRPS import: %w", err)
 	}
-	return ImportResult{ImportRunID: runID, InsertedRows: inserted}, nil
+	return ImportResult{
+		ImportRunID: runID, InsertedRows: inserted, AdminLevel: adminLevel,
+	}, nil
 }
 
-func loadAdminAreas(ctx context.Context, tx pgx.Tx, code string) (int64, map[int64]adminArea, error) {
-	rows, err := tx.Query(ctx, `SELECT b.id, a.id, a.code, a.name FROM gis.boundary_sets b JOIN gis.admin_areas a ON a.boundary_set_id=b.id WHERE b.code=$1 AND a.admin_level=1 AND a.geom IS NOT NULL ORDER BY a.code`, code)
+func loadAdminAreas(
+	ctx context.Context,
+	tx pgx.Tx,
+	code string,
+	adminLevel int16,
+) (int64, map[int64]adminArea, error) {
+	rows, err := tx.Query(ctx, `SELECT b.id, a.id, a.code, a.name FROM gis.boundary_sets b JOIN gis.admin_areas a ON a.boundary_set_id=b.id WHERE b.code=$1 AND a.admin_level=$2 AND a.geom IS NOT NULL ORDER BY a.code`, code, adminLevel)
 	if err != nil {
 		return 0, nil, fmt.Errorf("load boundary set: %w", err)
 	}
@@ -139,7 +161,7 @@ func upsertDataset(ctx context.Context, tx pgx.Tx, sourceID, boundarySetID int64
 }
 
 func createRun(ctx context.Context, tx pgx.Tx, datasetID int64, artifact Artifact) (int64, bool, error) {
-	metadata, _ := json.Marshal(map[string]any{"artifact_manifest_path": artifact.ManifestPath, "boundary_set_code": artifact.Manifest.Dataset.GeographyBoundarySetCode, "validated_rows": len(artifact.Rows)})
+	metadata, _ := json.Marshal(map[string]any{"artifact_manifest_path": artifact.ManifestPath, "boundary_set_code": artifact.Manifest.Dataset.GeographyBoundarySetCode, "admin_level": manifestAdminLevel(artifact.Manifest), "validated_rows": len(artifact.Rows)})
 	var id int64
 	err := tx.QueryRow(ctx, `INSERT INTO silver.import_runs(dataset_id,source_snapshot,source_manifest_path,source_manifest_sha256,source_metadata_sha256,output_path,output_sha256,expected_cells,row_count,include_nulls,status,metadata,started_at) VALUES($1,$2,$3,$4,$5,$6,$7,$8,NULL,$9,'running',$10::jsonb,now()) ON CONFLICT(dataset_id,source_snapshot,output_sha256) DO NOTHING RETURNING id`, datasetID, artifact.Manifest.SourceSnapshot, artifact.SourceManifestPath, artifact.Manifest.SourceManifestSHA256, artifact.Manifest.SourceMetadataSHA256, artifact.OutputPath, artifact.Manifest.OutputSHA256, artifact.Manifest.ExpectedCells, artifact.Manifest.IncludeNulls, string(metadata)).Scan(&id)
 	if errors.Is(err, pgx.ErrNoRows) {

@@ -95,6 +95,50 @@
             }
         },
         {
+            "code": "labor_force",
+            "name": "Lực lượng lao động từ 15 tuổi trở lên",
+            "domain": "population_labor",
+            "description": "Quy mô lực lượng lao động từ 15 tuổi trở lên của địa phương.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "employed_workers",
+            "name": "Lao động có việc làm trong nền kinh tế",
+            "domain": "population_labor",
+            "description": "Số lao động có việc làm trong nền kinh tế của địa phương.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "informal_employment_rate",
+            "name": "Tỷ lệ lao động có việc làm phi chính thức",
+            "domain": "population_labor",
+            "description": "Tỷ lệ lao động có việc làm phi chính thức của địa phương.",
+            "default_unit": "%",
+            "higher_is_better": false,
+            "metadata": {
+                "value_type": "percentage"
+            }
+        },
+        {
+            "code": "labor_productivity",
+            "name": "Năng suất lao động",
+            "domain": "population_labor",
+            "description": "Năng suất lao động bình quân của địa phương.",
+            "default_unit": "triệu đồng/lao động",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "number"
+            }
+        },
+        {
             "code": "newly_registered_enterprises",
             "name": "Doanh nghiệp đăng ký thành lập mới",
             "domain": "enterprise",
@@ -148,6 +192,477 @@
                     "enabled": true,
                     "priority": 70
                 }
+            }
+        },
+        {
+            "code": "operating_enterprises_with_business_results",
+            "name": "Doanh nghiệp hoạt động có kết quả sản xuất kinh doanh",
+            "domain": "enterprise",
+            "description": "Số doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh tại thời điểm cuối năm.",
+            "default_unit": "doanh nghiệp",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "female_enterprise_employees",
+            "name": "Lao động nữ trong doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Số lao động nữ trong doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "enterprise_business_capital",
+            "name": "Vốn sản xuất kinh doanh bình quân của doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Vốn sản xuất kinh doanh bình quân hàng năm của doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "enterprise_fixed_assets_and_long_term_investment",
+            "name": "Tài sản cố định và đầu tư tài chính dài hạn của doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Giá trị tài sản cố định và đầu tư tài chính dài hạn của doanh nghiệp tại thời điểm cuối năm.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "enterprise_net_revenue",
+            "name": "Doanh thu thuần của doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Doanh thu thuần sản xuất kinh doanh của doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "enterprise_employee_total_income",
+            "name": "Tổng thu nhập của lao động trong doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Tổng thu nhập của người lao động trong doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "enterprise_average_monthly_income",
+            "name": "Thu nhập bình quân tháng của lao động trong doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Thu nhập bình quân một tháng của người lao động trong doanh nghiệp.",
+            "default_unit": "nghìn đồng",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "enterprise_pretax_profit",
+            "name": "Lợi nhuận trước thuế của doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Lợi nhuận trước thuế của doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "enterprise_profitability_rate",
+            "name": "Tỷ suất lợi nhuận của doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Tỷ suất lợi nhuận của doanh nghiệp đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "%",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "percentage"
+            }
+        },
+        {
+            "code": "fixed_assets_per_enterprise_employee",
+            "name": "Tài sản cố định bình quân một lao động doanh nghiệp",
+            "domain": "enterprise",
+            "description": "Mức trang bị tài sản cố định bình quân cho một lao động trong doanh nghiệp.",
+            "default_unit": "triệu đồng",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "currency"
+            }
+        },
+        {
+            "code": "active_cooperatives",
+            "name": "Hợp tác xã đang hoạt động",
+            "domain": "enterprise",
+            "description": "Số hợp tác xã đang hoạt động có kết quả sản xuất kinh doanh tại thời điểm cuối năm.",
+            "default_unit": "hợp tác xã",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "cooperative_employees",
+            "name": "Lao động trong hợp tác xã",
+            "domain": "enterprise",
+            "description": "Số lao động trong hợp tác xã đang hoạt động có kết quả sản xuất kinh doanh.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "non_agricultural_household_establishments",
+            "name": "Cơ sở kinh tế cá thể phi nông nghiệp",
+            "domain": "enterprise",
+            "description": "Số cơ sở kinh tế cá thể phi nông nghiệp của địa phương.",
+            "default_unit": "cơ sở",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "non_agricultural_household_workers",
+            "name": "Lao động trong cơ sở kinh tế cá thể phi nông nghiệp",
+            "domain": "enterprise",
+            "description": "Số lao động trong các cơ sở kinh tế cá thể phi nông nghiệp của địa phương.",
+            "default_unit": "người",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count"
+            }
+        },
+        {
+            "code": "retail_and_service_revenue",
+            "name": "Tổng mức bán lẻ và doanh thu dịch vụ tiêu dùng",
+            "domain": "trade",
+            "description": "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng theo giá hiện hành của địa phương.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "currency",
+                "price_basis": "current_price",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 80
+                }
+            }
+        },
+        {
+            "code": "market_count",
+            "name": "Số lượng chợ",
+            "domain": "trade",
+            "description": "Số lượng chợ có đến ngày 31/12 hàng năm của địa phương.",
+            "default_unit": "chợ",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 100
+                }
+            }
+        },
+        {
+            "code": "supermarket_count",
+            "name": "Số lượng siêu thị",
+            "domain": "trade",
+            "description": "Số lượng siêu thị có đến ngày 31/12 hàng năm của địa phương.",
+            "default_unit": "siêu thị",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 90
+                }
+            }
+        },
+        {
+            "code": "shopping_center_count",
+            "name": "Số lượng trung tâm thương mại",
+            "domain": "trade",
+            "description": "Số lượng trung tâm thương mại có đến ngày 31/12 hàng năm của địa phương.",
+            "default_unit": "trung tâm",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 110
+                }
+            }
+        },
+        {
+            "code": "grdp_growth_index",
+            "name": "Chỉ số phát triển GRDP",
+            "domain": "economy",
+            "description": "Chỉ số phát triển tổng sản phẩm trên địa bàn theo giá so sánh 2010; năm trước bằng 100.",
+            "default_unit": "%",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "index",
+                "base": "previous_year_equals_100",
+                "constant_price_base_year": 2010,
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 120
+                }
+            }
+        },
+        {
+            "code": "grdp_per_capita",
+            "name": "GRDP bình quân đầu người",
+            "domain": "economy",
+            "description": "Tổng sản phẩm trên địa bàn bình quân đầu người theo địa phương.",
+            "default_unit": "triệu đồng/người",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency_per_capita",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 130
+                }
+            }
+        },
+        {
+            "code": "economic_growth_score",
+            "name": "Điểm tăng trưởng kinh tế",
+            "domain": "decision_support",
+            "description": "Điểm xếp hạng tương đối 0-100 kết hợp tăng trưởng GRDP hiện tại và xu hướng ba năm; đây là chỉ tiêu suy diễn của hệ thống, không phải số liệu NSO gốc.",
+            "default_unit": "điểm",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "score",
+                "derived": true,
+                "score_version": 1
+            }
+        },
+        {
+            "code": "market_purchasing_power_score",
+            "name": "Điểm sức mua thị trường",
+            "domain": "decision_support",
+            "description": "Điểm xếp hạng tương đối 0-100 từ GRDP bình quân đầu người, bán lẻ bình quân đầu người và quy mô dân số; đây là chỉ tiêu suy diễn của hệ thống.",
+            "default_unit": "điểm",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "score",
+                "derived": true,
+                "score_version": 1
+            }
+        },
+        {
+            "code": "fdi_active_project_stock",
+            "name": "Số dự án FDI còn hiệu lực",
+            "domain": "investment_construction",
+            "description": "Số dự án đầu tư trực tiếp nước ngoài còn hiệu lực tại thời điểm cuối kỳ.",
+            "default_unit": "dự án",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count",
+                "period_semantics": "stock_as_of",
+                "source_official_statistics": false
+            }
+        },
+        {
+            "code": "fdi_registered_capital_stock",
+            "name": "Vốn đăng ký FDI lũy kế",
+            "domain": "investment_construction",
+            "description": "Tổng vốn đăng ký của các dự án FDI còn hiệu lực tại thời điểm cuối kỳ.",
+            "default_unit": "triệu USD",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency",
+                "currency": "USD",
+                "period_semantics": "stock_as_of",
+                "source_official_statistics": false,
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 140
+                }
+            }
+        },
+        {
+            "code": "annual_fdi_project_count",
+            "name": "Số dự án FDI trong năm",
+            "domain": "investment_construction",
+            "description": "Số dự án đầu tư trực tiếp nước ngoài được cấp phép trong năm.",
+            "default_unit": "dự án",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "count",
+                "period_semantics": "annual_flow",
+                "source_official_statistics": false
+            }
+        },
+        {
+            "code": "annual_fdi_registered_capital",
+            "name": "Vốn đăng ký FDI trong năm",
+            "domain": "investment_construction",
+            "description": "Tổng vốn đăng ký FDI được cấp phép trong năm theo địa phương.",
+            "default_unit": "triệu USD",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency",
+                "currency": "USD",
+                "period_semantics": "annual_flow",
+                "source_official_statistics": false,
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 150
+                }
+            }
+        },
+        {
+            "code": "completed_housing_floor_area",
+            "name": "Diện tích sàn nhà ở hoàn thành",
+            "domain": "investment_construction",
+            "description": "Diện tích sàn xây dựng nhà ở hoàn thành trong năm của địa phương.",
+            "default_unit": "m²",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "area",
+                "period_semantics": "annual_flow",
+                "source_official_statistics": false,
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 160
+                }
+            }
+        },
+        {
+            "code": "self_built_housing_floor_area",
+            "name": "Diện tích sàn nhà tự xây, tự ở hoàn thành",
+            "domain": "investment_construction",
+            "description": "Diện tích sàn nhà tự xây, tự ở hoàn thành trong năm của hộ dân cư theo địa phương.",
+            "default_unit": "m²",
+            "higher_is_better": null,
+            "metadata": {
+                "value_type": "area",
+                "period_semantics": "annual_flow",
+                "source_official_statistics": false
+            }
+        },
+        {
+            "code": "tourism_revenue",
+            "name": "Doanh thu du lịch lữ hành",
+            "domain": "tourism",
+            "description": "Doanh thu du lịch lữ hành theo giá hiện hành của địa phương.",
+            "default_unit": "tỷ đồng",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency",
+                "currency": "VND",
+                "price_basis": "current_price",
+                "period_semantics": "annual_flow",
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 170
+                }
+            }
+        },
+        {
+            "code": "tourism_revenue_growth",
+            "name": "Tăng trưởng doanh thu du lịch lữ hành",
+            "domain": "tourism",
+            "description": "Mức tăng hoặc giảm doanh thu du lịch lữ hành so với năm liền trước, do hệ thống tính từ doanh thu theo giá hiện hành.",
+            "default_unit": "%",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "percentage",
+                "derived": true,
+                "formula": "(current_revenue / previous_revenue - 1) * 100",
+                "price_basis": "current_price",
+                "definition_version": 1
+            }
+        },
+        {
+            "code": "tourism_revenue_per_capita",
+            "name": "Doanh thu du lịch lữ hành bình quân đầu người",
+            "domain": "tourism",
+            "description": "Doanh thu du lịch lữ hành bình quân trên một người dân, do hệ thống tính từ doanh thu và dân số cùng năm.",
+            "default_unit": "triệu đồng/người",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "currency_per_capita",
+                "currency": "VND",
+                "derived": true,
+                "formula": "tourism_revenue_billion_vnd * 1000 / population_people",
+                "definition_version": 1
+            }
+        },
+        {
+            "code": "tourism_market_score",
+            "name": "Điểm thị trường du lịch",
+            "domain": "decision_support",
+            "description": "Điểm xếp hạng tương đối 0-100 kết hợp quy mô, tăng trưởng và doanh thu du lịch lữ hành bình quân đầu người; đây là chỉ tiêu suy diễn của hệ thống.",
+            "default_unit": "điểm",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "score",
+                "derived": true,
+                "score_version": 1
+            }
+        },
+        {
+            "code": "freight_volume",
+            "name": "Khối lượng hàng hóa vận chuyển",
+            "domain": "transport_logistics",
+            "description": "Khối lượng hàng hóa được vận chuyển trong năm theo địa phương.",
+            "default_unit": "tấn",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "quantity",
+                "period_semantics": "annual_flow",
+                "source_unit": "nghìn tấn",
+                "source_official_statistics": false,
+                "market_highlight": {
+                    "enabled": true,
+                    "priority": 180
+                }
+            }
+        },
+        {
+            "code": "freight_volume_per_capita",
+            "name": "Khối lượng hàng hóa vận chuyển bình quân đầu người",
+            "domain": "transport_logistics",
+            "description": "Khối lượng hàng hóa vận chuyển bình quân trên một người dân, do hệ thống tính từ khối lượng vận chuyển và dân số cùng năm.",
+            "default_unit": "tấn/người",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "quantity_per_capita",
+                "derived": true,
+                "formula": "freight_volume_tons / population_people",
+                "definition_version": 1
+            }
+        },
+        {
+            "code": "logistics_activity_score",
+            "name": "Điểm hoạt động logistics",
+            "domain": "decision_support",
+            "description": "Điểm xếp hạng tương đối 0-100 kết hợp quy mô hàng hóa vận chuyển và khối lượng vận chuyển bình quân đầu người; đây là chỉ tiêu suy diễn của hệ thống.",
+            "default_unit": "điểm",
+            "higher_is_better": true,
+            "metadata": {
+                "value_type": "score",
+                "derived": true,
+                "score_version": 1
             }
         },
         {
@@ -337,6 +852,58 @@
         },
         {
             "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.37.px",
+            "mappings": [
+                {
+                    "indicator_code": "labor_force",
+                    "selector": {},
+                    "source_unit": "nghìn người",
+                    "scale_factor": 1000
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.45.px",
+            "mappings": [
+                {
+                    "indicator_code": "employed_workers",
+                    "selector": {},
+                    "source_unit": "nghìn người",
+                    "scale_factor": 1000
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.51.px",
+            "mappings": [
+                {
+                    "indicator_code": "informal_employment_rate",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Dân số và lao động",
+            "table": "V02.58.px",
+            "mappings": [
+                {
+                    "indicator_code": "labor_productivity",
+                    "selector": {},
+                    "source_unit": "triệu đồng/lao động",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
             "database": "Doanh nghiệp",
             "table": "V05.02.px",
             "mappings": [
@@ -384,6 +951,372 @@
                     "selector": {},
                     "source_unit": "người",
                     "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.08.px",
+            "mappings": [
+                {
+                    "indicator_code": "operating_enterprises_with_business_results",
+                    "selector": {},
+                    "source_unit": "doanh nghiệp",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.14.px",
+            "mappings": [
+                {
+                    "indicator_code": "female_enterprise_employees",
+                    "selector": {},
+                    "source_unit": "người",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.17.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_business_capital",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.20.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_fixed_assets_and_long_term_investment",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.23.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_net_revenue",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.32.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_employee_total_income",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.35.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_average_monthly_income",
+                    "selector": {},
+                    "source_unit": "nghìn đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.38.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_pretax_profit",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.41.px",
+            "mappings": [
+                {
+                    "indicator_code": "enterprise_profitability_rate",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.44.px",
+            "mappings": [
+                {
+                    "indicator_code": "fixed_assets_per_enterprise_employee",
+                    "selector": {},
+                    "source_unit": "triệu đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.51.px",
+            "mappings": [
+                {
+                    "indicator_code": "active_cooperatives",
+                    "selector": {},
+                    "source_unit": "hợp tác xã",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.52.px",
+            "mappings": [
+                {
+                    "indicator_code": "cooperative_employees",
+                    "selector": {},
+                    "source_unit": "người",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.54.px",
+            "mappings": [
+                {
+                    "indicator_code": "non_agricultural_household_establishments",
+                    "selector": {},
+                    "source_unit": "cơ sở",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Doanh nghiệp",
+            "table": "V05.56.px",
+            "mappings": [
+                {
+                    "indicator_code": "non_agricultural_household_workers",
+                    "selector": {},
+                    "source_unit": "người",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Thương mại",
+            "table": "V08.02.px",
+            "mappings": [
+                {
+                    "indicator_code": "retail_and_service_revenue",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Thương mại",
+            "table": "V08.04.px",
+            "mappings": [
+                {
+                    "indicator_code": "market_count",
+                    "selector": {},
+                    "source_unit": "chợ",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Thương mại",
+            "table": "V08.05.px",
+            "mappings": [
+                {
+                    "indicator_code": "supermarket_count",
+                    "selector": {},
+                    "source_unit": "siêu thị",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Thương mại",
+            "table": "V08.06.px",
+            "mappings": [
+                {
+                    "indicator_code": "shopping_center_count",
+                    "selector": {},
+                    "source_unit": "trung tâm",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Tài khoản quốc gia",
+            "table": "V03.10.px",
+            "mappings": [
+                {
+                    "indicator_code": "grdp_growth_index",
+                    "selector": {},
+                    "source_unit": "%",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Tài khoản quốc gia",
+            "table": "V03.12.px",
+            "mappings": [
+                {
+                    "indicator_code": "grdp_per_capita",
+                    "selector": {},
+                    "source_unit": "triệu đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Đầu tư và xây dựng",
+            "table": "V04.14.px",
+            "mappings": [
+                {
+                    "indicator_code": "fdi_active_project_stock",
+                    "selector": {
+                        "Số dự án và tổng vốn đăng ký": {
+                            "label": "Số dự án"
+                        }
+                    },
+                    "source_unit": "dự án",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "fdi_registered_capital_stock",
+                    "selector": {
+                        "Số dự án và tổng vốn đăng ký": {
+                            "label": "Tổng vốn đăng ký (*)(Triệu đô la Mỹ)"
+                        }
+                    },
+                    "source_unit": "triệu USD",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Đầu tư và xây dựng",
+            "table": "V04.17.px",
+            "mappings": [
+                {
+                    "indicator_code": "annual_fdi_project_count",
+                    "selector": {
+                        "Số dự án và tổng vốn đăng ký": {
+                            "label": "Số dự án"
+                        }
+                    },
+                    "source_unit": "dự án",
+                    "scale_factor": 1
+                },
+                {
+                    "indicator_code": "annual_fdi_registered_capital",
+                    "selector": {
+                        "Số dự án và tổng vốn đăng ký": {
+                            "label": "Tổng vốn đăng ký (*) (Triệu đô la Mỹ)"
+                        }
+                    },
+                    "source_unit": "triệu USD",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Đầu tư và xây dựng",
+            "table": "V04.22.px",
+            "mappings": [
+                {
+                    "indicator_code": "completed_housing_floor_area",
+                    "selector": {},
+                    "source_unit": "nghìn m²",
+                    "scale_factor": 1000
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Đầu tư và xây dựng",
+            "table": "V04.24.px",
+            "mappings": [
+                {
+                    "indicator_code": "self_built_housing_floor_area",
+                    "selector": {},
+                    "source_unit": "nghìn m²",
+                    "scale_factor": 1000
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "Du lịch",
+            "table": "V10.03.px",
+            "mappings": [
+                {
+                    "indicator_code": "tourism_revenue",
+                    "selector": {},
+                    "source_unit": "tỷ đồng",
+                    "scale_factor": 1
+                }
+            ]
+        },
+        {
+            "source_code": "nso_pxweb",
+            "database": "PLV12Vận tải và BCVT",
+            "table": "PL.V12.05.px",
+            "mappings": [
+                {
+                    "indicator_code": "freight_volume",
+                    "selector": {},
+                    "source_unit": "nghìn tấn",
+                    "scale_factor": 1000
                 }
             ]
         },

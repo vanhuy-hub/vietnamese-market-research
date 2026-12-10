@@ -24,6 +24,7 @@ type BuildReport struct {
 	RulesSeeded      int
 	SumRules         int
 	RatioRules       int
+	WeightedRules    int
 	UnsupportedRules int
 
 	ReplacedValues   int64
@@ -48,6 +49,7 @@ type resolvedRule struct {
 	Method                 string
 	NumeratorIndicatorID   int64
 	DenominatorIndicatorID int64
+	WeightIndicatorID      int64
 	Multiplier             string
 	RuleVersion            int
 }
@@ -117,6 +119,8 @@ func Build(
 			report.SumRules++
 		case "ratio":
 			report.RatioRules++
+		case "weighted_average":
+			report.WeightedRules++
 		case "unsupported":
 			report.UnsupportedRules++
 		}
@@ -162,11 +166,32 @@ func Build(
 	}
 
 	for _, rule := range resolvedRules {
+		if rule.Method != "weighted_average" {
+			continue
+		}
+
+		if err := buildWeightedAverageRule(ctx, tx, scope, rule); err != nil {
+			return report, fmt.Errorf(
+				"build weighted-average indicator %q: %w",
+				rule.IndicatorCode,
+				err,
+			)
+		}
+	}
+
+	for _, rule := range resolvedRules {
 		if rule.Method != "ratio" {
 			continue
 		}
 
-		if err := buildRatioRule(ctx, tx, scope, rule); err != nil {
+		if err := buildRatioRule(
+			ctx,
+			tx,
+			scope,
+			rule,
+			options.FromYear,
+			options.ToYear,
+		); err != nil {
 			return report, fmt.Errorf(
 				"build ratio indicator %q: %w",
 				rule.IndicatorCode,
@@ -329,8 +354,10 @@ func seedAggregationRules(
 
 		var numeratorID any
 		var denominatorID any
+		var weightID any
 		var resolvedNumeratorID int64
 		var resolvedDenominatorID int64
+		var resolvedWeightID int64
 
 		if rule.NumeratorIndicatorCode != "" {
 			numerator := indicators[rule.NumeratorIndicatorCode]
@@ -341,6 +368,11 @@ func seedAggregationRules(
 			denominator := indicators[rule.DenominatorIndicatorCode]
 			resolvedDenominatorID = denominator.ID
 			denominatorID = denominator.ID
+		}
+		if rule.WeightIndicatorCode != "" {
+			weight := indicators[rule.WeightIndicatorCode]
+			resolvedWeightID = weight.ID
+			weightID = weight.ID
 		}
 
 		metadata, err := json.Marshal(rule.Metadata)
@@ -359,6 +391,7 @@ func seedAggregationRules(
 			rule.Method,
 			numeratorID,
 			denominatorID,
+			weightID,
 			rule.Multiplier.String(),
 			config.Version,
 			rule.MethodologyURL,
@@ -381,6 +414,7 @@ func seedAggregationRules(
 			Method:                 rule.Method,
 			NumeratorIndicatorID:   resolvedNumeratorID,
 			DenominatorIndicatorID: resolvedDenominatorID,
+			WeightIndicatorID:      resolvedWeightID,
 			Multiplier:             rule.Multiplier.String(),
 			RuleVersion:            config.Version,
 		})
@@ -396,6 +430,7 @@ func upsertAggregationRule(
 	method string,
 	numeratorID any,
 	denominatorID any,
+	weightID any,
 	multiplier string,
 	ruleVersion int,
 	methodologyURL string,
@@ -408,6 +443,7 @@ func upsertAggregationRule(
 			method,
 			numerator_indicator_id,
 			denominator_indicator_id,
+			weight_indicator_id,
 			multiplier,
 			rule_version,
 			methodology_url,
@@ -420,11 +456,12 @@ func upsertAggregationRule(
 			$2,
 			$3,
 			$4,
-			$5::numeric,
-			$6,
-			NULLIF($7, ''),
+			$5,
+			$6::numeric,
+			$7,
 			NULLIF($8, ''),
-			$9::jsonb,
+			NULLIF($9, ''),
+			$10::jsonb,
 			true
 		)
 		ON CONFLICT (indicator_id)
@@ -432,6 +469,7 @@ func upsertAggregationRule(
 			method = EXCLUDED.method,
 			numerator_indicator_id = EXCLUDED.numerator_indicator_id,
 			denominator_indicator_id = EXCLUDED.denominator_indicator_id,
+			weight_indicator_id = EXCLUDED.weight_indicator_id,
 			multiplier = EXCLUDED.multiplier,
 			rule_version = EXCLUDED.rule_version,
 			methodology_url = EXCLUDED.methodology_url,
@@ -450,6 +488,7 @@ func upsertAggregationRule(
 		method,
 		numeratorID,
 		denominatorID,
+		weightID,
 		multiplier,
 		ruleVersion,
 		strings.TrimSpace(methodologyURL),
@@ -764,11 +803,208 @@ func buildSumRule(
 	return nil
 }
 
+// buildWeightedAverageRule aggregates a per-capita/average indicator with an
+// explicit additive weight. For GRDP per capita the weight is population:
+// sum(value_i * population_i) / sum(population_i). It never falls back to an
+// arithmetic average when a province or its weight is missing.
+func buildWeightedAverageRule(
+	ctx context.Context,
+	tx pgx.Tx,
+	scope crosswalkScope,
+	rule resolvedRule,
+) error {
+	const insertValues = `
+		WITH expected_sources AS (
+			SELECT
+				target_admin_area_id,
+				count(*)::integer AS expected_source_count
+			FROM gis.admin_area_crosswalk_entries
+			WHERE crosswalk_set_id = $1
+			GROUP BY target_admin_area_id
+		),
+		value_facts AS (
+			SELECT *
+			FROM latest_harmonization_facts
+			WHERE indicator_id = $2
+		),
+		weight_facts AS (
+			SELECT *
+			FROM latest_harmonization_facts
+			WHERE indicator_id = $3
+		),
+		paired AS (
+			SELECT
+				COALESCE(value.source_admin_area_id, weight.source_admin_area_id)
+					AS source_admin_area_id,
+				COALESCE(value.period_year, weight.period_year) AS period_year,
+				COALESCE(value.extra_dimensions, weight.extra_dimensions)
+					AS extra_dimensions,
+				value.value AS source_value,
+				weight.value AS source_weight
+			FROM value_facts AS value
+			FULL JOIN weight_facts AS weight
+			  ON weight.source_admin_area_id = value.source_admin_area_id
+			 AND weight.period_year = value.period_year
+			 AND weight.extra_dimensions = value.extra_dimensions
+		),
+		aggregated AS (
+			SELECT
+				crosswalk_entry.target_admin_area_id,
+				paired.period_year,
+				paired.extra_dimensions,
+				count(DISTINCT paired.source_admin_area_id) FILTER (
+					WHERE paired.source_value IS NOT NULL
+					  AND paired.source_weight IS NOT NULL
+				)::integer AS source_area_count,
+				sum(paired.source_value * paired.source_weight) FILTER (
+					WHERE paired.source_value IS NOT NULL
+					  AND paired.source_weight IS NOT NULL
+				) AS weighted_sum,
+				sum(paired.source_weight) FILTER (
+					WHERE paired.source_value IS NOT NULL
+					  AND paired.source_weight IS NOT NULL
+				) AS total_weight
+			FROM paired
+			JOIN gis.admin_area_crosswalk_entries AS crosswalk_entry
+			  ON crosswalk_entry.crosswalk_set_id = $1
+			 AND crosswalk_entry.source_admin_area_id = paired.source_admin_area_id
+			GROUP BY
+				crosswalk_entry.target_admin_area_id,
+				paired.period_year,
+				paired.extra_dimensions
+		)
+		INSERT INTO gold.harmonized_indicator_values (
+			crosswalk_set_id,
+			source_boundary_set_id,
+			target_boundary_set_id,
+			target_admin_area_id,
+			indicator_id,
+			aggregation_rule_id,
+			rule_version,
+			period_year,
+			value,
+			unit,
+			extra_dimensions,
+			source_area_count,
+			expected_source_area_count,
+			computation_status,
+			data_origin
+		)
+		SELECT
+			$1,
+			$4,
+			$5,
+			aggregated.target_admin_area_id,
+			$2,
+			$6,
+			$7,
+			aggregated.period_year,
+			CASE
+				WHEN aggregated.source_area_count = expected.expected_source_count
+				 AND aggregated.total_weight > 0
+					THEN (aggregated.weighted_sum / aggregated.total_weight)
+						* $8::numeric
+				ELSE NULL
+			END,
+			$9,
+			aggregated.extra_dimensions,
+			aggregated.source_area_count,
+			expected.expected_source_count,
+			CASE
+				WHEN aggregated.source_area_count = expected.expected_source_count
+				 AND aggregated.total_weight = 0 THEN 'blocked'
+				WHEN aggregated.source_area_count = expected.expected_source_count
+				 AND aggregated.total_weight > 0 THEN 'complete'
+				ELSE 'incomplete'
+			END,
+			'harmonized'
+		FROM aggregated
+		JOIN expected_sources AS expected
+		  ON expected.target_admin_area_id = aggregated.target_admin_area_id
+	`
+
+	if _, err := tx.Exec(
+		ctx,
+		insertValues,
+		scope.ID,
+		rule.IndicatorID,
+		rule.WeightIndicatorID,
+		scope.SourceBoundaryID,
+		scope.TargetBoundaryID,
+		rule.ID,
+		rule.RuleVersion,
+		rule.Multiplier,
+		rule.OutputUnit,
+	); err != nil {
+		return fmt.Errorf("insert weighted-average values: %w", err)
+	}
+
+	const insertLineage = `
+		WITH source_components AS (
+			SELECT
+				output.id AS output_value_id,
+				value.source_indicator_value_id,
+				'value'::text AS input_role
+			FROM gold.harmonized_indicator_values AS output
+			JOIN gis.admin_area_crosswalk_entries AS crosswalk_entry
+			  ON crosswalk_entry.crosswalk_set_id = output.crosswalk_set_id
+			 AND crosswalk_entry.target_admin_area_id = output.target_admin_area_id
+			JOIN latest_harmonization_facts AS value
+			  ON value.source_admin_area_id = crosswalk_entry.source_admin_area_id
+			 AND value.indicator_id = $2
+			 AND value.period_year = output.period_year
+			 AND value.extra_dimensions = output.extra_dimensions
+			WHERE output.crosswalk_set_id = $1
+			  AND output.indicator_id = $2
+
+			UNION ALL
+
+			SELECT
+				output.id AS output_value_id,
+				weight.source_indicator_value_id,
+				'weight'::text AS input_role
+			FROM gold.harmonized_indicator_values AS output
+			JOIN gis.admin_area_crosswalk_entries AS crosswalk_entry
+			  ON crosswalk_entry.crosswalk_set_id = output.crosswalk_set_id
+			 AND crosswalk_entry.target_admin_area_id = output.target_admin_area_id
+			JOIN latest_harmonization_facts AS weight
+			  ON weight.source_admin_area_id = crosswalk_entry.source_admin_area_id
+			 AND weight.indicator_id = $3
+			 AND weight.period_year = output.period_year
+			 AND weight.extra_dimensions = output.extra_dimensions
+			WHERE output.crosswalk_set_id = $1
+			  AND output.indicator_id = $2
+		)
+		INSERT INTO gold.harmonized_indicator_value_inputs (
+			harmonized_value_id,
+			source_indicator_value_id,
+			input_role
+		)
+		SELECT output_value_id, source_indicator_value_id, input_role
+		FROM source_components
+		ON CONFLICT DO NOTHING
+	`
+
+	if _, err := tx.Exec(
+		ctx,
+		insertLineage,
+		scope.ID,
+		rule.IndicatorID,
+		rule.WeightIndicatorID,
+	); err != nil {
+		return fmt.Errorf("insert weighted-average lineage: %w", err)
+	}
+
+	return nil
+}
+
 func buildRatioRule(
 	ctx context.Context,
 	tx pgx.Tx,
 	scope crosswalkScope,
 	rule resolvedRule,
+	fromYear int16,
+	toYear int16,
 ) error {
 	const insertValues = `
 		WITH numerator_values AS (
@@ -776,12 +1012,14 @@ func buildRatioRule(
 			FROM gold.harmonized_indicator_values
 			WHERE crosswalk_set_id = $1
 			  AND indicator_id = $2
+			  AND period_year BETWEEN $11 AND $12
 		),
 		denominator_values AS (
 			SELECT *
 			FROM gold.harmonized_indicator_values
 			WHERE crosswalk_set_id = $1
 			  AND indicator_id = $3
+			  AND period_year BETWEEN $11 AND $12
 		),
 		components AS (
 			SELECT
@@ -885,6 +1123,8 @@ func buildRatioRule(
 		rule.RuleVersion,
 		rule.Multiplier,
 		rule.OutputUnit,
+		fromYear,
+		toYear,
 	); err != nil {
 		return fmt.Errorf("insert ratio values: %w", err)
 	}
@@ -904,6 +1144,7 @@ func buildRatioRule(
 			   AND input.indicator_id = $2
 			WHERE output.crosswalk_set_id = $1
 			  AND output.indicator_id = $4
+			  AND output.period_year BETWEEN $5 AND $6
 
 			UNION ALL
 
@@ -920,6 +1161,7 @@ func buildRatioRule(
 			   AND input.indicator_id = $3
 			WHERE output.crosswalk_set_id = $1
 			  AND output.indicator_id = $4
+			  AND output.period_year BETWEEN $5 AND $6
 		)
 		INSERT INTO gold.harmonized_indicator_value_inputs (
 			harmonized_value_id,
@@ -944,6 +1186,8 @@ func buildRatioRule(
 		rule.NumeratorIndicatorID,
 		rule.DenominatorIndicatorID,
 		rule.IndicatorID,
+		fromYear,
+		toYear,
 	); err != nil {
 		return fmt.Errorf("insert ratio lineage: %w", err)
 	}

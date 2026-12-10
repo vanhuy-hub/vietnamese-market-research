@@ -119,3 +119,24 @@ type WardDetail struct {
 	BBox          [4]float64      `json:"bbox"`
 	Geometry      json.RawMessage `json:"geometry"`
 }
+
+// WardBoundaryFeatureCollection tuân theo GeoJSON để có thể truyền trực tiếp
+// vào map.addSource({ type: "geojson" }) ở frontend.
+type WardBoundaryFeatureCollection struct {
+	Type     string                `json:"type"`
+	Features []WardBoundaryFeature `json:"features"`
+}
+
+type WardBoundaryFeature struct {
+	Type       string                 `json:"type"`
+	ID         int64                  `json:"id"`
+	Properties WardBoundaryProperties `json:"properties"`
+	Geometry   json.RawMessage        `json:"geometry"`
+}
+
+type WardBoundaryProperties struct {
+	Code      string `json:"code"`
+	Name      string `json:"name"`
+	FullName  string `json:"full_name"`
+	AdminType string `json:"admin_type"`
+}

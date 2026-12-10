@@ -3,7 +3,7 @@ Mục đích:
     Khai báo các kiểu dữ liệu bất biến dùng giữa các bước của pipeline CHIRPS.
 
 Luồng xử lý:
-    Raster đầu vào và polygon tỉnh được chuẩn hóa thành dataclass. Kết quả zonal
+    Raster đầu vào và polygon địa giới được chuẩn hóa thành dataclass. Kết quả zonal
     statistics được biểu diễn bằng AnnualObservation trước khi ghi Silver CSV.
 
 Logic lõi:
@@ -39,10 +39,11 @@ class RasterFile:
 
 @dataclass(frozen=True, slots=True)
 class BoundaryFeature:
-    """Một tỉnh thuộc đúng boundary set được lấy từ PostGIS."""
+    """Một địa giới thuộc đúng boundary set được lấy từ PostGIS."""
 
     admin_area_id: int
     boundary_set_id: int
+    admin_level: int
     code: str
     name: str
     area_m2: float
@@ -54,6 +55,7 @@ class BoundaryFeature:
             "properties": {
                 "admin_area_id": self.admin_area_id,
                 "boundary_set_id": self.boundary_set_id,
+                "admin_level": self.admin_level,
                 "geo_code": self.code,
                 "geo_name": self.name,
                 "area_m2": self.area_m2,
@@ -64,15 +66,17 @@ class BoundaryFeature:
 
 @dataclass(frozen=True, slots=True)
 class AnnualObservation:
-    """Giá trị lượng mưa năm đã tổng hợp theo một tỉnh."""
+    """Giá trị lượng mưa năm đã tổng hợp theo một địa giới."""
 
     source_batch: int
     source_row_index: int
     admin_area_id: int
+    admin_level: int
     geo_code: str
     geo_name: str
     year: int
-    value_mm: float
+    value_mm: float | None
+    status: str
     valid_area_m2: float
     coverage_ratio: float
     valid_pixel_equivalent: float

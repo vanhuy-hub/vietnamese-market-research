@@ -1,6 +1,6 @@
 """
 Mục đích:
-    CLI tạo Silver artifact lượng mưa năm CHIRPS cho 34 tỉnh hiện hành.
+    CLI tạo Silver artifact lượng mưa năm CHIRPS cho tỉnh hoặc xã/phường.
 
 Luồng xử lý:
     Parse tham số, đọc DATABASE_URL, validate input hoặc gọi pipeline đầy đủ.
@@ -31,6 +31,7 @@ from pathlib import Path
 
 from craweb.chirps.discovery import parse_year_range
 from craweb.chirps.pipeline import PipelineOptions, run_pipeline, validate_inputs
+from craweb.env import load_project_env
 
 
 def parse_args() -> argparse.Namespace:
@@ -45,7 +46,13 @@ def parse_args() -> argparse.Namespace:
     )
     parser.add_argument("--years", default="2020-2025")
     parser.add_argument("--boundary-set", default="vn_admin_2025_34")
-    parser.add_argument("--expected-areas", type=int, default=34)
+    parser.add_argument("--admin-level", type=int, choices=(1, 3), default=1)
+    parser.add_argument(
+        "--expected-areas",
+        type=int,
+        default=None,
+        help="Expected area count; defaults to 34 for level 1 and 3321 for level 3",
+    )
     parser.add_argument(
         "--database-url",
         default=os.environ.get("DATABASE_URL", ""),
@@ -55,13 +62,17 @@ def parse_args() -> argparse.Namespace:
 
 
 def main() -> None:
+    load_project_env()
     args = parse_args()
     if not args.database_url.strip():
         raise SystemExit(
             "DATABASE_URL is required; set the environment variable or use "
             "--database-url"
         )
-    if args.expected_areas <= 0:
+    expected_areas = args.expected_areas
+    if expected_areas is None:
+        expected_areas = {1: 34, 3: 3321}[args.admin_level]
+    if expected_areas <= 0:
         raise SystemExit("--expected-areas must be positive")
 
     options = PipelineOptions(
@@ -70,7 +81,8 @@ def main() -> None:
         years=parse_year_range(args.years),
         database_url=args.database_url,
         boundary_set_code=args.boundary_set,
-        expected_area_count=args.expected_areas,
+        admin_level=args.admin_level,
+        expected_area_count=expected_areas,
     )
 
     if args.validate_only:
@@ -80,7 +92,10 @@ def main() -> None:
 
     artifact_dir = run_pipeline(options)
     print(f"Silver CHIRPS artifact: {artifact_dir}")
-    print(f"Rows: {len(options.years) * options.expected_area_count}")
+    print(
+        f"Rows: {len(options.years) * options.expected_area_count} "
+        f"(admin_level={options.admin_level})"
+    )
 
 
 if __name__ == "__main__":

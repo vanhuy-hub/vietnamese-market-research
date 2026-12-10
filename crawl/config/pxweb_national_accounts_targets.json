@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Các bảng GRDP giai đoạn 2 được PXWeb công bố qua giao diện WebForms tại thời điểm cấu hình.",
+  "targets": [
+    {
+      "database": "Tài khoản quốc gia",
+      "table": "V03.10.px",
+      "title": "Chỉ số phát triển tổng sản phẩm trên địa bàn theo giá so sánh 2010 phân theo địa phương"
+    },
+    {
+      "database": "Tài khoản quốc gia",
+      "table": "V03.12.px",
+      "title": "Tổng sản phẩm trên địa bàn bình quân đầu người phân theo địa phương"
+    }
+  ]
+}

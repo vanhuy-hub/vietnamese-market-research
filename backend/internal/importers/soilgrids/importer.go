@@ -29,16 +29,17 @@ func Import(ctx context.Context, pool *pgxpool.Pool, directory string) (ImportRe
 		return ImportResult{}, fmt.Errorf("begin SoilGrids import: %w", err)
 	}
 	defer tx.Rollback(context.Background())
+	adminLevel := manifestAdminLevel(artifact.Manifest)
 	boundarySetID, areas, err := loadAdminAreas(
-		ctx, tx, artifact.Manifest.Dataset.GeographyBoundarySetCode,
+		ctx, tx, artifact.Manifest.Dataset.GeographyBoundarySetCode, adminLevel,
 	)
 	if err != nil {
 		return ImportResult{}, err
 	}
 	if len(areas) != artifact.Manifest.ExpectedAreaCount {
 		return ImportResult{}, fmt.Errorf(
-			"boundary set has %d provinces; expected %d",
-			len(areas), artifact.Manifest.ExpectedAreaCount,
+			"boundary set has %d areas at admin_level=%d; expected %d",
+			len(areas), adminLevel, artifact.Manifest.ExpectedAreaCount,
 		)
 	}
 	resolvedIDs := make(map[string]int64, len(areas))
@@ -79,14 +80,18 @@ func Import(ctx context.Context, pool *pgxpool.Pool, directory string) (ImportRe
 		if status != "completed" {
 			return ImportResult{}, fmt.Errorf("existing import run has status %q", status)
 		}
-		return ImportResult{ImportRunID: runID, Skipped: true}, nil
+		return ImportResult{ImportRunID: runID, AdminLevel: adminLevel, Skipped: true}, nil
 	}
 
 	copyRows := make([][]any, 0, len(artifact.Rows))
 	for _, row := range artifact.Rows {
-		var value pgtype.Numeric
-		if err := value.ScanScientific(row.Value); err != nil {
-			return ImportResult{}, fmt.Errorf("parse soil value %q: %w", row.Value, err)
+		var value any
+		if strings.TrimSpace(row.Value) != "" {
+			var numeric pgtype.Numeric
+			if err := numeric.ScanScientific(row.Value); err != nil {
+				return ImportResult{}, fmt.Errorf("parse soil value %q: %w", row.Value, err)
+			}
+			value = numeric
 		}
 		var status any
 		if strings.TrimSpace(row.Status) != "" {
@@ -133,17 +138,24 @@ func Import(ctx context.Context, pool *pgxpool.Pool, directory string) (ImportRe
 	if err := tx.Commit(ctx); err != nil {
 		return ImportResult{}, fmt.Errorf("commit SoilGrids import: %w", err)
 	}
-	return ImportResult{ImportRunID: runID, InsertedRows: inserted}, nil
+	return ImportResult{
+		ImportRunID: runID, InsertedRows: inserted, AdminLevel: adminLevel,
+	}, nil
 }
 
-func loadAdminAreas(ctx context.Context, tx pgx.Tx, code string) (int64, map[string]adminArea, error) {
+func loadAdminAreas(
+	ctx context.Context,
+	tx pgx.Tx,
+	code string,
+	adminLevel int16,
+) (int64, map[string]adminArea, error) {
 	rows, err := tx.Query(ctx, `
 		SELECT boundary_set.id, area.id, area.code, area.name
 		FROM gis.boundary_sets boundary_set
 		JOIN gis.admin_areas area ON area.boundary_set_id=boundary_set.id
-		WHERE boundary_set.code=$1 AND area.admin_level=1 AND area.geom IS NOT NULL
+		WHERE boundary_set.code=$1 AND area.admin_level=$2 AND area.geom IS NOT NULL
 		ORDER BY area.code
-	`, code)
+	`, code, adminLevel)
 	if err != nil {
 		return 0, nil, fmt.Errorf("load SoilGrids boundary set: %w", err)
 	}
@@ -227,6 +239,7 @@ func createRun(
 		"artifact_manifest_path": artifact.ManifestPath,
 		"boundary_set_code":      artifact.Manifest.Dataset.GeographyBoundarySetCode,
 		"property_codes":         artifact.Manifest.PropertyCodes,
+		"admin_level":            manifestAdminLevel(artifact.Manifest),
 		"validated_rows":         len(artifact.Rows),
 	})
 	var id int64

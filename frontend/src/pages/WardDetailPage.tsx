@@ -9,7 +9,7 @@
  */
 import { Link, useLoaderData } from 'react-router'
 
-import { MarketMap } from '../components/MarketMap'
+import { AdministrativeMap } from '../components/AdministrativeMap'
 import type { WardDetail } from '../types/geography'
 import { provincePath } from '../utils/geographyPath'
 
@@ -99,7 +99,7 @@ export function WardDetailPage() {
 
           <div className="map-panel map-panel-detail">
             {accessToken ? (
-              <MarketMap accessToken={accessToken} focusedArea={ward} />
+              <AdministrativeMap accessToken={accessToken} focusedArea={ward} />
             ) : (
               <div className="map-unavailable">
                 Thiếu WEMAP_ACCESS_TOKEN nên chưa thể hiển thị bản đồ.

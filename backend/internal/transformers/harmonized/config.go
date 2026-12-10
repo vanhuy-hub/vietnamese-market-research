@@ -20,6 +20,7 @@ type AggregationRule struct {
 	Method                   string         `json:"method"`
 	NumeratorIndicatorCode   string         `json:"numerator_indicator_code,omitempty"`
 	DenominatorIndicatorCode string         `json:"denominator_indicator_code,omitempty"`
+	WeightIndicatorCode      string         `json:"weight_indicator_code,omitempty"`
 	Multiplier               json.Number    `json:"multiplier"`
 	MethodologyURL           string         `json:"methodology_url,omitempty"`
 	UnsupportedReason        string         `json:"unsupported_reason,omitempty"`
@@ -70,7 +71,7 @@ func LoadAggregationConfig(path string) (AggregationConfig, error) {
 }
 
 func (config AggregationConfig) Validate() error {
-	if config.Version != 1 {
+	if config.Version != 1 && config.Version != 2 {
 		return fmt.Errorf(
 			"unsupported indicator aggregation config version %d",
 			config.Version,
@@ -134,6 +135,7 @@ func (config AggregationConfig) Validate() error {
 		case "sum":
 			if rule.NumeratorIndicatorCode != "" ||
 				rule.DenominatorIndicatorCode != "" ||
+				rule.WeightIndicatorCode != "" ||
 				rule.UnsupportedReason != "" {
 				return fmt.Errorf(
 					"sum indicator %q must not declare dependencies or unsupported_reason",
@@ -161,10 +163,44 @@ func (config AggregationConfig) Validate() error {
 					indicatorCode,
 				)
 			}
+			if rule.WeightIndicatorCode != "" {
+				return fmt.Errorf(
+					"ratio indicator %q must not declare weight_indicator_code",
+					indicatorCode,
+				)
+			}
+
+		case "weighted_average":
+			if rule.NumeratorIndicatorCode != "" ||
+				rule.DenominatorIndicatorCode != "" {
+				return fmt.Errorf(
+					"weighted_average indicator %q must not declare numerator or denominator",
+					indicatorCode,
+				)
+			}
+			if strings.TrimSpace(rule.WeightIndicatorCode) == "" {
+				return fmt.Errorf(
+					"weighted_average indicator %q requires weight_indicator_code",
+					indicatorCode,
+				)
+			}
+			if rule.WeightIndicatorCode == indicatorCode {
+				return fmt.Errorf(
+					"weighted_average indicator %q cannot weight itself",
+					indicatorCode,
+				)
+			}
+			if rule.UnsupportedReason != "" {
+				return fmt.Errorf(
+					"weighted_average indicator %q must not declare unsupported_reason",
+					indicatorCode,
+				)
+			}
 
 		case "unsupported":
 			if rule.NumeratorIndicatorCode != "" ||
-				rule.DenominatorIndicatorCode != "" {
+				rule.DenominatorIndicatorCode != "" ||
+				rule.WeightIndicatorCode != "" {
 				return fmt.Errorf(
 					"unsupported indicator %q must not declare dependencies",
 					indicatorCode,
@@ -189,18 +225,23 @@ func (config AggregationConfig) Validate() error {
 	}
 
 	for _, rule := range config.Rules {
-		if rule.Method != "ratio" {
+		dependencies := map[string]string{}
+		switch rule.Method {
+		case "ratio":
+			dependencies["numerator"] = rule.NumeratorIndicatorCode
+			dependencies["denominator"] = rule.DenominatorIndicatorCode
+		case "weighted_average":
+			dependencies["weight"] = rule.WeightIndicatorCode
+		default:
 			continue
 		}
 
-		for role, dependencyCode := range map[string]string{
-			"numerator":   rule.NumeratorIndicatorCode,
-			"denominator": rule.DenominatorIndicatorCode,
-		} {
+		for role, dependencyCode := range dependencies {
 			dependency, exists := rulesByCode[dependencyCode]
 			if !exists {
 				return fmt.Errorf(
-					"ratio indicator %q %s dependency %q has no aggregation rule",
+					"%s indicator %q %s dependency %q has no aggregation rule",
+					rule.Method,
 					rule.IndicatorCode,
 					role,
 					dependencyCode,
@@ -208,7 +249,8 @@ func (config AggregationConfig) Validate() error {
 			}
 			if dependency.Method != "sum" {
 				return fmt.Errorf(
-					"ratio indicator %q %s dependency %q must use method sum",
+					"%s indicator %q %s dependency %q must use method sum",
+					rule.Method,
 					rule.IndicatorCode,
 					role,
 					dependencyCode,

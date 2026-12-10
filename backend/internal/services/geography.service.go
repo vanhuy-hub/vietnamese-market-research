@@ -66,6 +66,12 @@ type GeographyRepository interface {
 		provinceCode string,
 	) ([]domains.WardSummary, error)
 
+	ListWardBoundariesByProvinceCode(
+		ctx context.Context,
+		boundarySetID int64,
+		provinceCode string,
+	) ([]domains.WardBoundary, error)
+
 	GetWardByProvinceAndCode(
 		ctx context.Context,
 		boundarySetID int64,
@@ -368,6 +374,52 @@ func (service *GeographyService) ListWardsByProvinceCode(
 			"list active wards by province code: %w",
 			err,
 		)
+	}
+
+	return results, nil
+}
+
+// ListWardBoundariesByProvinceCode trả một lớp GeoJSON cấp xã/phường cho bản
+// đồ hành chính. Tỉnh tồn tại nhưng chưa có geometry cấp xã sẽ trả mảng rỗng.
+func (service *GeographyService) ListWardBoundariesByProvinceCode(
+	ctx context.Context,
+	boundaryCode string,
+	provinceCode string,
+) ([]domains.WardBoundary, error) {
+	provinceCode, err := validateAdminCode(
+		provinceCode,
+		2,
+		"province_code",
+		"Mã tỉnh/thành phố phải gồm đúng 2 chữ số",
+	)
+	if err != nil {
+		return nil, err
+	}
+
+	boundarySetID, err := service.resolveBoundarySetID(ctx, boundaryCode)
+	if err != nil {
+		return nil, err
+	}
+
+	exists, err := service.repository.ProvinceExists(
+		ctx,
+		boundarySetID,
+		provinceCode,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("check province for ward boundaries: %w", err)
+	}
+	if !exists {
+		return nil, provinceNotFoundError()
+	}
+
+	results, err := service.repository.ListWardBoundariesByProvinceCode(
+		ctx,
+		boundarySetID,
+		provinceCode,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("list ward boundaries by province code: %w", err)
 	}
 
 	return results, nil

@@ -1,20 +1,20 @@
 """
 Mục đích:
-    Đọc và chuẩn hóa GeoJSON ranh giới 34 tỉnh mà không kết nối PostgreSQL.
+    Đọc GeoJSON ranh giới tỉnh hoặc xã/phường mà không kết nối PostgreSQL.
 
 Luồng xử lý:
     Decode FeatureCollection, lấy `geo_code`/`geo_name`, kiểm tra geometry và ghi
     một boundary snapshot chuẩn hóa vào Silver artifact.
 
 Logic lõi:
-    Mã tỉnh là khóa ổn định để Go importer ánh xạ sang admin_area_id sau này;
+    Mã địa giới là khóa ổn định để Go importer ánh xạ sang admin_area_id sau này;
     Python không phụ thuộc ID nội bộ của một database cụ thể.
 
 Thư viện:
     Standard library: json, pathlib.
 
 Input/Output:
-    Input: GeoJSON EPSG:4326 chứa đúng 34 Polygon/MultiPolygon.
+    Input: GeoJSON EPSG:4326 chứa Polygon/MultiPolygon của một admin_level.
     Output: danh sách BoundaryFeature và snapshot GeoJSON.
 
 Lưu ý:
@@ -30,7 +30,19 @@ from typing import Any
 from .models import BoundaryFeature
 
 
-def load_boundaries(path: Path, expected_count: int) -> list[BoundaryFeature]:
+def load_boundaries(
+    path: Path,
+    expected_count: int,
+    admin_level: int = 1,
+) -> list[BoundaryFeature]:
+    path_text = str(path)
+    if "<" in path_text or ">" in path_text:
+        raise ValueError(
+            "boundary path still contains a placeholder; replace "
+            "<ward-snapshot> with the completed CHIRPS snapshot directory"
+        )
+    if not path.is_file():
+        raise ValueError(f"boundary GeoJSON does not exist: {path.resolve()}")
     try:
         payload: dict[str, Any] = json.loads(path.read_text(encoding="utf-8"))
     except (OSError, json.JSONDecodeError) as exc:
@@ -41,7 +53,7 @@ def load_boundaries(path: Path, expected_count: int) -> list[BoundaryFeature]:
     raw_features = payload.get("features")
     if not isinstance(raw_features, list) or len(raw_features) != expected_count:
         actual = len(raw_features) if isinstance(raw_features, list) else 0
-        raise ValueError(f"boundary file has {actual} provinces; expected {expected_count}")
+        raise ValueError(f"boundary file has {actual} areas; expected {expected_count}")
 
     features: list[BoundaryFeature] = []
     seen_codes: set[str] = set()
@@ -50,14 +62,23 @@ def load_boundaries(path: Path, expected_count: int) -> list[BoundaryFeature]:
         geometry = feature.get("geometry") or {}
         code = str(properties.get("geo_code", "")).strip()
         name = str(properties.get("geo_name", "")).strip()
+        try:
+            feature_level = int(properties.get("admin_level", 1))
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"feature {index} has invalid admin_level") from exc
         if not code or code in seen_codes:
             raise ValueError(f"feature {index} has blank or duplicate geo_code {code!r}")
         if not name:
-            raise ValueError(f"province {code} has blank geo_name")
+            raise ValueError(f"area {code} has blank geo_name")
+        if feature_level != admin_level:
+            raise ValueError(
+                f"area {code} has admin_level={feature_level}; "
+                f"expected {admin_level}"
+            )
         if geometry.get("type") not in {"Polygon", "MultiPolygon"}:
-            raise ValueError(f"province {code} has unsupported geometry type")
+            raise ValueError(f"area {code} has unsupported geometry type")
         seen_codes.add(code)
-        features.append(BoundaryFeature(code, name, geometry))
+        features.append(BoundaryFeature(code, name, geometry, feature_level))
     return sorted(features, key=lambda item: item.code)
 
 

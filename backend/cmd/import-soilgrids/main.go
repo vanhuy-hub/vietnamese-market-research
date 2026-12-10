@@ -30,8 +30,9 @@ func main() {
 		os.Exit(1)
 	}
 	fmt.Printf(
-		"validated: rows=%d provinces=%d properties=%v table=%s boundary=%s\n",
+		"validated: rows=%d areas=%d admin_level=%d properties=%v table=%s boundary=%s\n",
 		len(artifact.Rows), artifact.Manifest.ExpectedAreaCount,
+		artifact.Manifest.GeographyAdminLevel,
 		artifact.Manifest.PropertyCodes, artifact.Manifest.Dataset.SourceTable,
 		artifact.Manifest.Dataset.GeographyBoundarySetCode,
 	)
@@ -64,5 +65,10 @@ func main() {
 		fmt.Printf("skipped completed import run %d\n", result.ImportRunID)
 		return
 	}
-	fmt.Printf("imported %d rows in run %d\n", result.InsertedRows, result.ImportRunID)
+	fmt.Printf(
+		"imported %d rows at admin_level=%d in run %d\n",
+		result.InsertedRows,
+		result.AdminLevel,
+		result.ImportRunID,
+	)
 }

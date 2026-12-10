@@ -20,10 +20,11 @@ var numericPattern = regexp.MustCompile(
 )
 
 var geographyDimensionNames = map[string]struct{}{
-	"Địa phương":      {},
-	"Tỉnh, thành phố": {},
-	"Tỉnh/thành phố":  {},
-	"Tỉnh/Thành phố":  {},
+	"Địa phương":         {},
+	"Tỉnh, thành phố":    {},
+	"Tỉnh/thành phố":     {},
+	"Tỉnh/Thành phố":     {},
+	"Hạng và địa phương": {},
 }
 
 type sourceRowKey struct {
@@ -187,6 +188,40 @@ func validateManifest(manifest Manifest) error {
 	}
 	if len(manifest.Dimensions) == 0 {
 		return errors.New("dimensions is empty")
+	}
+	if manifest.ReferencePeriod != nil {
+		reference := manifest.ReferencePeriod
+		if reference.Mode != "fixed" {
+			return fmt.Errorf(
+				"reference_period.mode must be fixed, got %q",
+				reference.Mode,
+			)
+		}
+		if reference.Year < 1800 || reference.Year > 2200 {
+			return fmt.Errorf(
+				"reference_period.year is outside supported range: %d",
+				reference.Year,
+			)
+		}
+		if reference.Kind != "annual_flow" && reference.Kind != "stock_as_of" {
+			return fmt.Errorf(
+				"reference_period.kind is invalid: %q",
+				reference.Kind,
+			)
+		}
+		if strings.TrimSpace(reference.Label) == "" ||
+			strings.TrimSpace(reference.Source) == "" {
+			return errors.New(
+				"reference_period label and source must not be blank",
+			)
+		}
+		for _, dimension := range manifest.Dimensions {
+			if dimension == "Năm" {
+				return errors.New(
+					"reference_period must not be set when dimension Năm exists",
+				)
+			}
+		}
 	}
 
 	hashes := map[string]string{

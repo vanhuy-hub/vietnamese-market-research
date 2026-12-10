@@ -140,6 +140,17 @@ type WardSummary struct {
 	PostalCode   *string
 }
 
+// WardBoundary là read model dành riêng cho lớp bản đồ hành chính cấp xã.
+// Các thuộc tính thống kê không được đưa vào đây để payload GeoJSON gọn hơn.
+type WardBoundary struct {
+	ID        int64
+	Code      string
+	Name      string
+	FullName  string
+	AdminType string
+	Geometry  json.RawMessage
+}
+
 // WardDetail dùng cho trang chi tiết xã/phường và bản đồ.
 type WardDetail struct {
 	WardSummary

@@ -3,7 +3,7 @@ Mục đích:
     Đọc từ xa 18 COG SoilGrids toàn cầu và chỉ lưu cửa sổ bao Việt Nam.
 
 Luồng xử lý:
-    Tính bbox từ GeoJSON 34 tỉnh, đổi bbox sang CRS từng COG, đọc đúng window qua
+    Tính bbox từ GeoJSON địa giới, đổi bbox sang CRS từng COG, đọc đúng window qua
     HTTP range request và ghi GeoTIFF vùng Việt Nam theo cấu trúc input pipeline.
 
 Logic lõi:
@@ -42,6 +42,7 @@ def fetch_vietnam_subsets(
     output_root: Path,
     expected_area_count: int = 34,
     overwrite: bool = False,
+    admin_level: int = 1,
 ) -> Path:
     try:
         import rasterio
@@ -50,7 +51,11 @@ def fetch_vietnam_subsets(
     except ImportError as exc:  # pragma: no cover - phụ thuộc môi trường GIS
         raise RuntimeError("rasterio is required to stream SoilGrids COGs") from exc
 
-    boundaries = load_boundaries(boundary_file, expected_area_count)
+    boundaries = load_boundaries(
+        boundary_file,
+        expected_area_count,
+        admin_level,
+    )
     bounds_wgs84 = boundary_bounds(boundaries)
     records: list[dict[str, Any]] = []
     environment = {
@@ -99,6 +104,7 @@ def fetch_vietnam_subsets(
         "source_base_url": BASE_URL,
         "access_method": "COG HTTP range request",
         "boundary_file": str(boundary_file.resolve()),
+        "admin_level": admin_level,
         "bounds_epsg4326": bounds_wgs84,
         "file_count": len(records),
         "files": records,

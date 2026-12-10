@@ -209,11 +209,14 @@ func NewApplication(
 
 	marketModule := modules.NewMarketModule(databasePool)
 
+	osmModule := modules.NewOSMModule(databasePool)
+
 	moduleSet := []modules.Module{
 		modules.NewHealthModule(),
 		authModule,
 		geographyModule,
 		marketModule,
+		osmModule,
 	}
 
 	middlewareSet := []middlewares.Middleware{

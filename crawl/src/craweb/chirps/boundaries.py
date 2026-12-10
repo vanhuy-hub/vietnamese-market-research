@@ -1,23 +1,23 @@
 """
 Mục đích:
-    Đọc 34 ranh giới tỉnh từ PostGIS và ghi snapshot GeoJSON có checksum.
+    Đọc ranh giới tỉnh hoặc xã/phường từ PostGIS và ghi snapshot GeoJSON.
 
 Luồng xử lý:
     1. Kết nối PostgreSQL bằng DATABASE_URL.
     2. Resolve boundary set theo code.
-    3. Lấy polygon cấp tỉnh ở EPSG:4326 và diện tích geography.
-    4. Kiểm tra đủ số tỉnh, mã không trùng và geometry hợp lệ ở mức JSON.
+    3. Lấy polygon theo admin_level ở EPSG:4326 và diện tích geography.
+    4. Kiểm tra đủ số khu vực, mã không trùng và geometry hợp lệ ở mức JSON.
 
 Logic lõi:
     Pipeline dùng trực tiếp admin_area_id từ cùng database đích. Điều này loại bỏ
-    fuzzy matching tên tỉnh và cho phép Gold đánh dấu geography_status=resolved.
+    fuzzy matching tên địa giới và cho phép Gold đánh dấu geography_status=resolved.
 
 Thư viện:
     - json, pathlib: standard library.
     - psycopg: kết nối PostgreSQL/PostGIS (third-party).
 
 Input/Output:
-    Input: DATABASE_URL, boundary set code và số tỉnh mong đợi.
+    Input: DATABASE_URL, boundary set code, admin_level và số khu vực mong đợi.
     Output: danh sách BoundaryFeature và snapshot GeoJSON.
 
 Lưu ý:
@@ -36,6 +36,7 @@ from .models import BoundaryFeature
 def load_boundaries(
     database_url: str,
     boundary_set_code: str,
+    admin_level: int,
     expected_count: int,
 ) -> list[BoundaryFeature]:
     try:
@@ -57,7 +58,7 @@ def load_boundaries(
         JOIN gis.boundary_sets AS boundary_set
           ON boundary_set.id = area.boundary_set_id
         WHERE boundary_set.code = %s
-          AND area.admin_level = 1
+          AND area.admin_level = %s
           AND area.geom IS NOT NULL
           AND NOT ST_IsEmpty(area.geom)
           AND ST_IsValid(area.geom)
@@ -66,13 +67,13 @@ def load_boundaries(
 
     with psycopg.connect(database_url) as connection:
         with connection.cursor() as cursor:
-            cursor.execute(query, (boundary_set_code,))
+            cursor.execute(query, (boundary_set_code, admin_level))
             rows = cursor.fetchall()
 
     if len(rows) != expected_count:
         raise ValueError(
-            f"boundary set {boundary_set_code!r} returned {len(rows)} provinces; "
-            f"expected {expected_count}"
+            f"boundary set {boundary_set_code!r} returned {len(rows)} areas "
+            f"at admin_level={admin_level}; expected {expected_count}"
         )
 
     features: list[BoundaryFeature] = []
@@ -90,14 +91,14 @@ def load_boundaries(
         if admin_area_id in seen_ids:
             raise ValueError(f"duplicate admin_area_id: {admin_area_id}")
         if not code or code in seen_codes:
-            raise ValueError(f"blank or duplicate province code: {code!r}")
+            raise ValueError(f"blank or duplicate area code: {code!r}")
         if not name:
-            raise ValueError(f"province {code} has blank name")
+            raise ValueError(f"area {code} has blank name")
         if area_m2 <= 0:
-            raise ValueError(f"province {code} has invalid area: {area_m2}")
+            raise ValueError(f"area {code} has invalid area: {area_m2}")
         if geometry.get("type") not in {"Polygon", "MultiPolygon"}:
             raise ValueError(
-                f"province {code} has unsupported geometry type: "
+                f"area {code} has unsupported geometry type: "
                 f"{geometry.get('type')!r}"
             )
 
@@ -107,6 +108,7 @@ def load_boundaries(
             BoundaryFeature(
                 admin_area_id=admin_area_id,
                 boundary_set_id=boundary_set_id,
+                admin_level=admin_level,
                 code=code,
                 name=name,
                 area_m2=area_m2,
@@ -116,7 +118,7 @@ def load_boundaries(
 
     boundary_ids = {feature.boundary_set_id for feature in features}
     if len(boundary_ids) != 1:
-        raise ValueError("province rows belong to multiple boundary sets")
+        raise ValueError("area rows belong to multiple boundary sets")
 
     return features
 

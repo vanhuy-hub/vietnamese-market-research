@@ -66,6 +66,12 @@ func (router *GeographyRouter) Register(
 		router.handler.ListActiveWardsByProvinceCode,
 	)
 
+	// Đăng ký route tĩnh trước :wardCode để "map" không bị hiểu là mã xã.
+	provinceGroup.GET(
+		"/:provinceCode/wards/map",
+		router.handler.ListWardBoundariesByProvinceCode,
+	)
+
 	provinceGroup.GET(
 		"/:provinceCode/wards/:wardCode",
 		router.handler.GetActiveWardByProvinceAndCode,

@@ -325,6 +325,42 @@ func (repository *GeographyRepository) ListWardsByProvinceCode(
 	return results, nil
 }
 
+func (repository *GeographyRepository) ListWardBoundariesByProvinceCode(
+	ctx context.Context,
+	boundarySetID int64,
+	provinceCode string,
+) ([]domains.WardBoundary, error) {
+	rows, err := repository.querier.ListWardBoundariesByBoundarySetAndProvinceCode(
+		ctx,
+		dbgen.ListWardBoundariesByBoundarySetAndProvinceCodeParams{
+			BoundarySetID: boundarySetID,
+			ProvinceCode:  provinceCode,
+		},
+	)
+	if err != nil {
+		return nil, fmt.Errorf("query ward boundaries by province: %w", err)
+	}
+
+	results := make([]domains.WardBoundary, 0, len(rows))
+	for _, row := range rows {
+		geometry, geometryErr := validGeoJSON(row.GeometryJson, "ward", row.Code)
+		if geometryErr != nil {
+			return nil, geometryErr
+		}
+
+		results = append(results, domains.WardBoundary{
+			ID:        row.ID,
+			Code:      row.Code,
+			Name:      row.Name,
+			FullName:  row.FullName,
+			AdminType: row.AdminType,
+			Geometry:  geometry,
+		})
+	}
+
+	return results, nil
+}
+
 func (repository *GeographyRepository) GetWardByProvinceAndCode(
 	ctx context.Context,
 	boundarySetID int64,

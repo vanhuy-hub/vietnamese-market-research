@@ -28,17 +28,38 @@ func TestLoadAggregationConfigProductionRules(t *testing.T) {
 		methodCounts[rule.Method]++
 	}
 
-	if got, want := len(config.Rules), 12; got != want {
+	if got, want := len(config.Rules), 50; got != want {
 		t.Fatalf("rule count = %d, want %d", got, want)
 	}
-	if got, want := methodCounts["sum"], 5; got != want {
+	if got, want := methodCounts["sum"], 28; got != want {
 		t.Fatalf("sum rule count = %d, want %d", got, want)
 	}
 	if got, want := methodCounts["ratio"], 2; got != want {
 		t.Fatalf("ratio rule count = %d, want %d", got, want)
 	}
-	if got, want := methodCounts["unsupported"], 5; got != want {
+	if got, want := methodCounts["weighted_average"], 1; got != want {
+		t.Fatalf("weighted_average rule count = %d, want %d", got, want)
+	}
+	if got, want := methodCounts["unsupported"], 19; got != want {
 		t.Fatalf("unsupported rule count = %d, want %d", got, want)
+	}
+}
+
+func TestAggregationConfigValidateRejectsWeightedAverageWithoutWeight(t *testing.T) {
+	t.Parallel()
+
+	config := validAggregationTestConfig()
+	config.Rules[1] = AggregationRule{
+		IndicatorCode:  "weighted",
+		Method:         "weighted_average",
+		Multiplier:     json.Number("1"),
+		MethodologyURL: "https://example.com/weighted",
+		Metadata:       map[string]any{},
+	}
+
+	err := config.Validate()
+	if err == nil || !strings.Contains(err.Error(), "requires weight_indicator_code") {
+		t.Fatalf("Validate() error = %v, want missing weight error", err)
 	}
 }
 

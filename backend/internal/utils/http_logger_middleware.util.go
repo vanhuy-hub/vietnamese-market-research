@@ -17,6 +17,7 @@ type HttpResponseLogger struct {
 	//Không lưu hết response vì có thể quá lớn
 	body      bytes.Buffer //buffer phụ, chỉ lưu response preview để ghi log
 	truncated bool         //cho biêt repview có bị cắt hay không
+	omitBody  bool         //response lớn như GeoJSON chỉ ghi kích thước, không ghi nội dung
 }
 
 func NewHttpResponseLogger(writer gin.ResponseWriter) *HttpResponseLogger {
@@ -33,7 +34,15 @@ func (w *HttpResponseLogger) Truncated() bool {
 	return w.truncated
 }
 
+func (w *HttpResponseLogger) OmitBody() {
+	w.omitBody = true
+	w.body.Reset()
+}
+
 func (w *HttpResponseLogger) Write(data []byte) (int, error) {
+	if w.omitBody {
+		return w.ResponseWriter.Write(data)
+	}
 	remaining := int(maxLoggedBodyBytes) - w.body.Len()
 	if remaining > 0 {
 		if len(data) > remaining {
@@ -54,7 +63,9 @@ func (w *HttpResponseLogger) ResponseData() map[string]any {
 		"content_type": w.ResponseWriter.Header().Get("Content-Type"),
 		"body_size":    w.ResponseWriter.Size(),
 	}
-	if isLoggableBody(responseData["content_type"].(string)) {
+	if w.omitBody {
+		responseData["body_omitted"] = true
+	} else if isLoggableBody(responseData["content_type"].(string)) {
 		responseData["body"] = bodyPreview(w.body.Bytes())
 		responseData["body_truncated"] = w.truncated
 	}

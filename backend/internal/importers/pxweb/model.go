@@ -3,22 +3,33 @@ package pxweb
 // Manifest phản ánh cấu trúc manifest.json được sinh ra
 // trong quá trình decode PXWeb JSON-stat sang Silver CSV.
 type Manifest struct {
-	BatchCount        int      `json:"batch_count"`
-	Database          string   `json:"database"`
-	DecodedAt         string   `json:"decoded_at"`
-	Dimensions        []string `json:"dimensions"`
-	ExpectedCells     int64    `json:"expected_cells"`
-	IncludeNulls      bool     `json:"include_nulls"`
-	Output            string   `json:"output"`
-	OutputSHA256      string   `json:"output_sha256"`
-	RowCount          int64    `json:"row_count"`
-	SourceManifest    string   `json:"source_manifest"`
-	SourceManifestSHA string   `json:"source_manifest_hash"`
-	SourceMetadataSHA string   `json:"source_metadata_hash"`
-	SourceSnapshot    string   `json:"source_snapshot"`
-	Status            string   `json:"status"`
-	Table             string   `json:"table"`
-	Title             string   `json:"title"`
+	BatchCount        int              `json:"batch_count"`
+	Database          string           `json:"database"`
+	DecodedAt         string           `json:"decoded_at"`
+	Dimensions        []string         `json:"dimensions"`
+	ExpectedCells     int64            `json:"expected_cells"`
+	IncludeNulls      bool             `json:"include_nulls"`
+	Output            string           `json:"output"`
+	OutputSHA256      string           `json:"output_sha256"`
+	RowCount          int64            `json:"row_count"`
+	SourceManifest    string           `json:"source_manifest"`
+	SourceManifestSHA string           `json:"source_manifest_hash"`
+	SourceMetadataSHA string           `json:"source_metadata_hash"`
+	SourceSnapshot    string           `json:"source_snapshot"`
+	Status            string           `json:"status"`
+	Table             string           `json:"table"`
+	Title             string           `json:"title"`
+	ReferencePeriod   *ReferencePeriod `json:"reference_period,omitempty"`
+}
+
+// ReferencePeriod dùng cho bảng snapshot/flow chỉ ghi năm trong tiêu đề,
+// không có dimension "Năm" trong JSON-stat.
+type ReferencePeriod struct {
+	Mode   string `json:"mode"`
+	Year   int16  `json:"year"`
+	Kind   string `json:"kind"`
+	Label  string `json:"label"`
+	Source string `json:"source"`
 }
 
 // ValidationResult là kết quả kiểm tra một manifest và file
