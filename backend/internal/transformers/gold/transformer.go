@@ -317,7 +317,8 @@ func upsertGoldValues(
 					'Địa phương',
 					'Tỉnh, thành phố',
 					'Tỉnh/thành phố',
-					'Tỉnh/Thành phố'
+					'Tỉnh/Thành phố',
+					'Hạng và địa phương'
 				]::text[]
 				||
 				ARRAY(

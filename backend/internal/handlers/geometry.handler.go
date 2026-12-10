@@ -276,6 +276,42 @@ func (handler *GeographyHandler) ListActiveWardsByProvinceCode(
 	)
 }
 
+func (handler *GeographyHandler) ListWardBoundariesByProvinceCode(
+	ctx *gin.Context,
+) {
+	results, err := handler.service.ListWardBoundariesByProvinceCode(
+		ctx.Request.Context(),
+		ctx.Query("boundary_code"),
+		ctx.Param("provinceCode"),
+	)
+	if err != nil {
+		handler.abortWithError(ctx, err)
+		return
+	}
+
+	features := make([]response.WardBoundaryFeature, 0, len(results))
+	for _, result := range results {
+		features = append(features, response.WardBoundaryFeature{
+			Type: "Feature",
+			ID:   result.ID,
+			Properties: response.WardBoundaryProperties{
+				Code:      result.Code,
+				Name:      result.Name,
+				FullName:  result.FullName,
+				AdminType: result.AdminType,
+			},
+			Geometry: result.Geometry,
+		})
+	}
+
+	ctx.JSON(http.StatusOK, response.Success(
+		response.WardBoundaryFeatureCollection{
+			Type:     "FeatureCollection",
+			Features: features,
+		},
+	))
+}
+
 func (handler *GeographyHandler) GetActiveWardByProvinceAndCode(
 	ctx *gin.Context,
 ) {

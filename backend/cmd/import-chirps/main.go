@@ -28,7 +28,12 @@ func main() {
 		fmt.Fprintf(os.Stderr, "validation failed: %v\n", err)
 		os.Exit(1)
 	}
-	fmt.Printf("validated: %d rows, %d provinces, years=%v, boundary=%s\n", len(artifact.Rows), artifact.Manifest.ExpectedAreaCount, artifact.Manifest.Years, artifact.Manifest.Dataset.GeographyBoundarySetCode)
+	fmt.Printf(
+		"validated: %d rows, %d areas, admin_level=%d, years=%v, boundary=%s\n",
+		len(artifact.Rows), artifact.Manifest.ExpectedAreaCount,
+		artifact.Manifest.GeographyAdminLevel, artifact.Manifest.Years,
+		artifact.Manifest.Dataset.GeographyBoundarySetCode,
+	)
 	if *dryRun {
 		return
 	}
@@ -58,5 +63,10 @@ func main() {
 		fmt.Printf("skipped completed import run %d\n", result.ImportRunID)
 		return
 	}
-	fmt.Printf("imported %d rows in run %d\n", result.InsertedRows, result.ImportRunID)
+	fmt.Printf(
+		"imported %d rows at admin_level=%d in run %d\n",
+		result.InsertedRows,
+		result.AdminLevel,
+		result.ImportRunID,
+	)
 }

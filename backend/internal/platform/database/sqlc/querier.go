@@ -51,6 +51,9 @@ type Querier interface {
 	// Shared indicator metadata used by KPI 3 and KPI 5
 	// ============================================================
 	GetMarketIndicatorByCode(ctx context.Context, indicatorCode string) (GetMarketIndicatorByCodeRow, error)
+	GetOSMAdminArea(ctx context.Context, arg GetOSMAdminAreaParams) (GetOSMAdminAreaRow, error)
+	GetOSMFeatureByID(ctx context.Context, featureID int64) (GetOSMFeatureByIDRow, error)
+	GetOSMSummaryByArea(ctx context.Context, arg GetOSMSummaryByAreaParams) ([]GetOSMSummaryByAreaRow, error)
 	GetProvinceByBoundarySetAndCode(ctx context.Context, arg GetProvinceByBoundarySetAndCodeParams) (GetProvinceByBoundarySetAndCodeRow, error)
 	GetRefreshSessionByTokenHashForUpdate(ctx context.Context, tokenHash []byte) (RefreshSession, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
@@ -92,7 +95,12 @@ type Querier interface {
 	// API 7: Stable province ranking over the same selected facts
 	// ============================================================
 	ListMarketRankings(ctx context.Context, arg ListMarketRankingsParams) ([]ListMarketRankingsRow, error)
+	ListOSMFeatures(ctx context.Context, arg ListOSMFeaturesParams) ([]ListOSMFeaturesRow, error)
 	ListProvincesByBoundarySet(ctx context.Context, boundarySetID int64) ([]ListProvincesByBoundarySetRow, error)
+	// Trả geometry của toàn bộ xã/phường thuộc một tỉnh trong một request để
+	// frontend vẽ lớp hành chính có thể tương tác. Query tách khỏi danh sách nhẹ
+	// phía trên nhằm tránh làm tăng payload của WardList.
+	ListWardBoundariesByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardBoundariesByBoundarySetAndProvinceCodeParams) ([]ListWardBoundariesByBoundarySetAndProvinceCodeRow, error)
 	ListWardsByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardsByBoundarySetAndProvinceCodeParams) ([]ListWardsByBoundarySetAndProvinceCodeRow, error)
 	MarkRefreshSessionRotated(ctx context.Context, arg MarkRefreshSessionRotatedParams) (RefreshSession, error)
 	ProvinceExistsInBoundarySet(ctx context.Context, arg ProvinceExistsInBoundarySetParams) (bool, error)
@@ -103,6 +111,7 @@ type Querier interface {
 	// có nghĩa là dùng boundary set mặc định đang active.
 	// ============================================================
 	ResolveBoundarySet(ctx context.Context, boundaryCode string) (ResolveBoundarySetRow, error)
+	ResolveOSMBoundarySet(ctx context.Context, boundaryCode string) (int64, error)
 	RevokeGuestSession(ctx context.Context, sessionID pgtype.UUID) (int64, error)
 	RevokeRefreshSessionFamily(ctx context.Context, arg RevokeRefreshSessionFamilyParams) (int64, error)
 	ScreenMarketAreas(ctx context.Context, arg ScreenMarketAreasParams) ([]ScreenMarketAreasRow, error)

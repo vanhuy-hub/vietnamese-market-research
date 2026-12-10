@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Bảng địa phương ưu tiên của nhóm Du lịch cho MVP.",
+  "targets": [
+    {
+      "database": "Du lịch",
+      "table": "V10.03.px",
+      "title": "Doanh thu du lịch lữ hành theo giá hiện hành phân theo địa phương"
+    }
+  ]
+}

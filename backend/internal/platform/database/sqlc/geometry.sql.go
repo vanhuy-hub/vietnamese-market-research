@@ -672,6 +672,79 @@ func (q *Queries) ListProvincesByBoundarySet(ctx context.Context, boundarySetID 
 	return items, nil
 }
 
+const listWardBoundariesByBoundarySetAndProvinceCode = `-- name: ListWardBoundariesByBoundarySetAndProvinceCode :many
+SELECT
+    ward.id,
+    ward.code,
+    ward.name,
+
+    COALESCE(
+        ward.source_properties->>'fullName',
+        ward.name
+    )::text AS full_name,
+
+    ward.admin_type,
+    ST_AsGeoJSON(ward.geom)::text AS geometry_json
+
+FROM gis.admin_areas AS ward
+
+JOIN gis.admin_areas AS province
+    ON province.id = ward.parent_id
+   AND province.boundary_set_id = ward.boundary_set_id
+   AND province.admin_level = 1
+
+WHERE ward.boundary_set_id = $1::bigint
+  AND ward.admin_level = 3
+  AND province.code = $2::text
+  AND ward.geom IS NOT NULL
+
+ORDER BY ward.name, ward.code
+`
+
+type ListWardBoundariesByBoundarySetAndProvinceCodeParams struct {
+	BoundarySetID int64
+	ProvinceCode  string
+}
+
+type ListWardBoundariesByBoundarySetAndProvinceCodeRow struct {
+	ID           int64
+	Code         string
+	Name         string
+	FullName     string
+	AdminType    string
+	GeometryJson string
+}
+
+// Trả geometry của toàn bộ xã/phường thuộc một tỉnh trong một request để
+// frontend vẽ lớp hành chính có thể tương tác. Query tách khỏi danh sách nhẹ
+// phía trên nhằm tránh làm tăng payload của WardList.
+func (q *Queries) ListWardBoundariesByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardBoundariesByBoundarySetAndProvinceCodeParams) ([]ListWardBoundariesByBoundarySetAndProvinceCodeRow, error) {
+	rows, err := q.db.Query(ctx, listWardBoundariesByBoundarySetAndProvinceCode, arg.BoundarySetID, arg.ProvinceCode)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var items []ListWardBoundariesByBoundarySetAndProvinceCodeRow
+	for rows.Next() {
+		var i ListWardBoundariesByBoundarySetAndProvinceCodeRow
+		if err := rows.Scan(
+			&i.ID,
+			&i.Code,
+			&i.Name,
+			&i.FullName,
+			&i.AdminType,
+			&i.GeometryJson,
+		); err != nil {
+			return nil, err
+		}
+		items = append(items, i)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	return items, nil
+}
+
 const listWardsByBoundarySetAndProvinceCode = `-- name: ListWardsByBoundarySetAndProvinceCode :many
 SELECT
     ward.id,

@@ -8,6 +8,7 @@ type Manifest struct {
 	Status               string   `json:"status"`
 	CreatedAt            string   `json:"created_at"`
 	SourceSnapshot       string   `json:"source_snapshot"`
+	GeographyAdminLevel  int16    `json:"geography_admin_level"`
 	Source               Source   `json:"source"`
 	Dataset              Dataset  `json:"dataset"`
 	SourceManifest       string   `json:"source_manifest"`
@@ -66,5 +67,6 @@ type Artifact struct {
 type ImportResult struct {
 	ImportRunID  int64
 	InsertedRows int64
+	AdminLevel   int16
 	Skipped      bool
 }

@@ -1,25 +1,44 @@
 /**
- * Bản đồ WeMap hiển thị một polygon địa giới lấy từ route detail API.
+ * Bản đồ chuyên đề WeMap hiển thị các feature OpenStreetMap theo viewport.
  *
- * Input: access token và AdminAreaDetail có geometry/bbox.
- * Output: bản đồ nền WeMap, lớp fill/line và camera fit theo địa phương.
- * Logic lõi: map chỉ khởi tạo một lần; khi route đổi địa phương thì cập nhật
- * GeoJSON source thay vì tạo lại map.
- * Thư viện: wemap-gl-js và type GeoJSON.
+ * Input: token, địa phương, nhóm lớp OSM và catalog/summary có thể dùng lại.
+ * Output: bản đồ hạ tầng hoặc tài nguyên với bộ chọn lớp và thẻ chi tiết POI.
+ * Logic lõi: camera giới hạn theo địa phương; bbox hiện tại quyết định dữ liệu
+ * cần gọi API, debounce 300ms và hủy request cũ khi người dùng kéo/phóng to.
+ * Thư viện: React, wemap-gl-js, GeoJSON và OSM API nội bộ.
  */
-import { useEffect, useRef, useState } from 'react'
-import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import type { FeatureCollection, Geometry, MultiPolygon, Polygon } from 'geojson'
 import wemapgl from 'wemap-gl-js'
 import type { GeoJSONSource } from 'wemap-gl-js'
 import 'wemap-gl-js/dist/wemap-gl.css'
 
+import { getOSMFeature, getOSMSummary, listOSMFeatures, listOSMLayers } from '../api/osmApi'
 import type { AdminAreaDetail } from '../types/geography'
+import type {
+  OSMFeatureCollectionResult,
+  OSMFeatureDetail,
+  OSMFeatureType,
+  OSMLayerDefinition,
+  OSMLayerGroup,
+  OSMSummary,
+} from '../types/osm'
+import { OsmLayerControl } from './OsmLayerControl'
 
 const SELECTED_SOURCE_ID = 'selected-admin-area'
 const SELECTED_FILL_LAYER_ID = 'selected-admin-area-fill'
 const SELECTED_LINE_LAYER_ID = 'selected-admin-area-line'
+const OSM_SOURCE_ID = 'selected-osm-features'
+const OSM_FILL_LAYER_ID = 'selected-osm-fill'
+const OSM_LINE_LAYER_ID = 'selected-osm-line'
+const OSM_POINT_LAYER_ID = 'selected-osm-point'
 
 const EMPTY_SELECTED_AREA: FeatureCollection<Polygon | MultiPolygon> = {
+  type: 'FeatureCollection',
+  features: [],
+}
+
+const EMPTY_OSM_LAYER: FeatureCollection<Geometry> = {
   type: 'FeatureCollection',
   features: [],
 }
@@ -27,12 +46,36 @@ const EMPTY_SELECTED_AREA: FeatureCollection<Polygon | MultiPolygon> = {
 interface MarketMapProps {
   accessToken: string
   focusedArea: AdminAreaDetail | null
+  visibleGroups?: OSMLayerGroup[]
+  layerCatalog?: OSMLayerDefinition[]
+  areaSummary?: OSMSummary | null
 }
 
-export function MarketMap({ accessToken, focusedArea }: MarketMapProps) {
+export function MarketMap({
+  accessToken,
+  focusedArea,
+  visibleGroups,
+  layerCatalog,
+  areaSummary,
+}: MarketMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<InstanceType<typeof wemapgl.Map> | null>(null)
   const [mapReady, setMapReady] = useState(false)
+  const [layers, setLayers] = useState<OSMLayerDefinition[]>([])
+  const [activeTypes, setActiveTypes] = useState<Set<OSMFeatureType>>(new Set())
+  const [summary, setSummary] = useState<OSMSummary | null>(null)
+  const [osmLoading, setOsmLoading] = useState(false)
+  const [osmError, setOsmError] = useState<string | null>(null)
+  const [osmTruncated, setOsmTruncated] = useState(false)
+  const [zoom, setZoom] = useState(4.6)
+  const [selectedFeatureID, setSelectedFeatureID] = useState<number | null>(null)
+  const [selectedFeature, setSelectedFeature] = useState<OSMFeatureDetail | null>(null)
+
+  const activeTypeList = useMemo(
+    () => Array.from(activeTypes).sort(),
+    [activeTypes],
+  )
+  const visibleGroupKey = visibleGroups?.slice().sort().join(',') ?? 'all'
 
   useEffect(() => {
     if (!containerRef.current || mapRef.current) {
@@ -55,13 +98,6 @@ export function MarketMap({ accessToken, focusedArea }: MarketMapProps) {
 
     map.on('error', (event) => {
       console.error('WeMap error:', event.error)
-    })
-
-    map.on('click', (event) => {
-      console.table({
-        longitude: event.lngLat.lng,
-        latitude: event.lngLat.lat,
-      })
     })
 
     map.on('load', () => {
@@ -90,6 +126,105 @@ export function MarketMap({ accessToken, focusedArea }: MarketMapProps) {
         },
       })
 
+      map.addSource(OSM_SOURCE_ID, {
+        type: 'geojson',
+        data: EMPTY_OSM_LAYER,
+      })
+
+      map.addLayer({
+        id: OSM_FILL_LAYER_ID,
+        type: 'fill',
+        source: OSM_SOURCE_ID,
+        filter: ['==', '$type', 'Polygon'],
+        paint: {
+          'fill-color': [
+            'match', ['get', 'feature_type'],
+            'airport', '#7c3aed',
+            'port', '#0369a1',
+            'water_body', '#0ea5e9',
+            'wetland', '#0f766e',
+            'beach', '#ca8a04',
+            'protected_area', '#15803d',
+            'mineral_site', '#b45309',
+            '#64748b',
+          ],
+          'fill-opacity': 0.34,
+          'fill-outline-color': '#ffffff',
+        },
+      })
+
+      map.addLayer({
+        id: OSM_LINE_LAYER_ID,
+        type: 'line',
+        source: OSM_SOURCE_ID,
+        filter: ['==', '$type', 'LineString'],
+        paint: {
+          'line-color': [
+            'match', ['get', 'feature_type'],
+            'major_road', '#ea580c',
+            'railway', '#475569',
+            'waterway', '#0284c7',
+            '#64748b',
+          ],
+          'line-width': [
+            'interpolate', ['linear'], ['zoom'],
+            5, 1,
+            10, 3,
+            14, 5,
+          ],
+          'line-opacity': 0.84,
+        },
+      })
+
+      map.addLayer({
+        id: OSM_POINT_LAYER_ID,
+        type: 'circle',
+        source: OSM_SOURCE_ID,
+        filter: ['==', '$type', 'Point'],
+        paint: {
+          'circle-radius': [
+            'interpolate', ['linear'], ['zoom'],
+            5, 4,
+            10, 7,
+            14, 10,
+          ],
+          'circle-color': [
+            'match', ['get', 'feature_type'],
+            'airport', '#7c3aed',
+            'port', '#0369a1',
+            'railway', '#475569',
+            'hospital', '#dc2626',
+            'education', '#2563eb',
+            'spring_waterfall', '#06b6d4',
+            'cave', '#57534e',
+            'peak', '#92400e',
+            'beach', '#ca8a04',
+            'mineral_site', '#b45309',
+            '#64748b',
+          ],
+          'circle-stroke-color': '#ffffff',
+          'circle-stroke-width': 2,
+        },
+      })
+
+      map.on('mousemove', (event) => {
+        const features = map.queryRenderedFeatures(event.point, {
+          layers: [OSM_POINT_LAYER_ID, OSM_LINE_LAYER_ID, OSM_FILL_LAYER_ID],
+        })
+        map.getCanvas().style.cursor = features.length > 0 ? 'pointer' : ''
+      })
+
+      map.on('click', (event) => {
+        const feature = map.queryRenderedFeatures(event.point, {
+          layers: [OSM_POINT_LAYER_ID, OSM_LINE_LAYER_ID, OSM_FILL_LAYER_ID],
+        })[0]
+        const featureID = Number(feature?.id)
+        if (Number.isSafeInteger(featureID) && featureID > 0) {
+          setSelectedFeature(null)
+          setSelectedFeatureID(featureID)
+        }
+      })
+
       setMapReady(true)
     })
 
@@ -99,6 +234,60 @@ export function MarketMap({ accessToken, focusedArea }: MarketMapProps) {
       mapRef.current = null
     }
   }, [accessToken])
+
+  useEffect(() => {
+    if (layerCatalog) {
+      const visibleLayers = visibleGroups
+        ? layerCatalog.filter((layer) => visibleGroups.includes(layer.group))
+        : layerCatalog
+      setLayers(visibleLayers)
+      setActiveTypes(new Set(
+        visibleLayers
+          .filter((layer) => layer.default_visible)
+          .map((layer) => layer.code),
+      ))
+      return
+    }
+
+    const controller = new AbortController()
+    listOSMLayers(controller.signal)
+      .then((result) => {
+        const visibleLayers = visibleGroups
+          ? result.filter((layer) => visibleGroups.includes(layer.group))
+          : result
+        setLayers(visibleLayers)
+        setActiveTypes(new Set(
+          visibleLayers
+            .filter((layer) => layer.default_visible)
+            .map((layer) => layer.code),
+        ))
+      })
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setOsmError(error instanceof Error ? error.message : 'Không tải được danh mục OSM')
+        }
+      })
+    return () => controller.abort()
+  }, [layerCatalog, visibleGroupKey])
+
+  useEffect(() => {
+    if (!focusedArea) {
+      return
+    }
+    if (areaSummary !== undefined) {
+      setSummary(areaSummary)
+      return
+    }
+    const controller = new AbortController()
+    getOSMSummary(focusedArea.id, focusedArea.boundary_code, controller.signal)
+      .then(setSummary)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setOsmError(error instanceof Error ? error.message : 'Không tải được thống kê OSM')
+        }
+      })
+    return () => controller.abort()
+  }, [areaSummary, focusedArea])
 
   useEffect(() => {
     const map = mapRef.current
@@ -140,11 +329,176 @@ export function MarketMap({ accessToken, focusedArea }: MarketMapProps) {
     )
   }, [focusedArea, mapReady])
 
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !focusedArea || layers.length === 0) return
+
+    if (activeTypeList.length === 0) {
+      map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
+      return
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    let controller: AbortController | undefined
+
+    const loadViewport = () => {
+      if (timer) clearTimeout(timer)
+      timer = setTimeout(() => {
+        controller?.abort()
+        controller = new AbortController()
+        const bounds = map.getBounds()
+        if (!bounds) return
+        const currentZoom = map.getZoom()
+        setZoom(currentZoom)
+        setOsmLoading(true)
+        setOsmError(null)
+
+        listOSMFeatures(
+          {
+            bbox: [
+              bounds.getWest(),
+              bounds.getSouth(),
+              bounds.getEast(),
+              bounds.getNorth(),
+            ],
+            zoom: currentZoom,
+            types: activeTypeList,
+            areaID: focusedArea.id,
+            boundaryCode: focusedArea.boundary_code,
+            limit: 2000,
+          },
+          controller.signal,
+        )
+          .then((result: OSMFeatureCollectionResult) => {
+            map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData({
+              type: result.type,
+              features: result.features,
+            })
+            setOsmTruncated(result.meta.truncated)
+          })
+          .catch((error: unknown) => {
+            if (!controller?.signal.aborted) {
+              setOsmError(error instanceof Error ? error.message : 'Không tải được lớp OSM')
+            }
+          })
+          .finally(() => {
+            if (!controller?.signal.aborted) setOsmLoading(false)
+          })
+      }, 300)
+    }
+
+    loadViewport()
+    map.on('moveend', loadViewport)
+    map.on('zoomend', loadViewport)
+    return () => {
+      if (timer) clearTimeout(timer)
+      controller?.abort()
+      map.off('moveend', loadViewport)
+      map.off('zoomend', loadViewport)
+    }
+  }, [activeTypeList, focusedArea, layers.length, mapReady])
+
+  useEffect(() => {
+    if (selectedFeatureID === null) {
+      return
+    }
+    const controller = new AbortController()
+    getOSMFeature(selectedFeatureID, controller.signal)
+      .then(setSelectedFeature)
+      .catch((error: unknown) => {
+        if (!controller.signal.aborted) {
+          setOsmError(error instanceof Error ? error.message : 'Không tải được chi tiết OSM')
+        }
+      })
+    return () => controller.abort()
+  }, [selectedFeatureID])
+
+  const toggleLayer = (type: OSMFeatureType) => {
+    setActiveTypes((current) => {
+      const next = new Set(current)
+      if (next.has(type)) next.delete(type)
+      else next.add(type)
+      return next
+    })
+  }
+
+  const toggleLayerGroup = (types: OSMFeatureType[], enabled: boolean) => {
+    setActiveTypes((current) => {
+      const next = new Set(current)
+      types.forEach((type) => {
+        if (enabled) next.add(type)
+        else next.delete(type)
+      })
+      return next
+    })
+  }
+
+  const closeFeature = () => {
+    setSelectedFeatureID(null)
+    setSelectedFeature(null)
+  }
+
   return (
-    <div
-      ref={containerRef}
-      className="market-map"
-      aria-label="Bản đồ địa giới hành chính Việt Nam"
-    />
+    <div className="osm-map-shell">
+      <div
+        ref={containerRef}
+        className="market-map"
+        aria-label={
+          visibleGroups?.[0] === 'infrastructure'
+            ? 'Bản đồ cơ sở hạ tầng OpenStreetMap'
+            : visibleGroups?.[0] === 'natural_resource'
+              ? 'Bản đồ tài nguyên thiên nhiên OpenStreetMap'
+              : 'Bản đồ dữ liệu OpenStreetMap'
+        }
+      />
+      <OsmLayerControl
+        layers={layers}
+        activeTypes={activeTypes}
+        summary={summary}
+        zoom={zoom}
+        loading={activeTypeList.length > 0 && osmLoading}
+        error={osmError}
+        truncated={activeTypeList.length > 0 && osmTruncated}
+        onToggle={toggleLayer}
+        onToggleGroup={toggleLayerGroup}
+        groups={visibleGroups}
+      />
+      {selectedFeature && (
+        <article className="osm-feature-card">
+          <button type="button" onClick={closeFeature} aria-label="Đóng chi tiết">
+            ×
+          </button>
+          <span>{layers.find((layer) => layer.code === selectedFeature.feature_type)?.name ?? selectedFeature.feature_type}</span>
+          <strong>{selectedFeature.name || 'Chưa có tên'}</strong>
+          {selectedFeature.subtype && <small>Phân loại: {selectedFeature.subtype}</small>}
+          {selectedFeature.tags.operator && <small>Đơn vị: {selectedFeature.tags.operator}</small>}
+          {(selectedFeature.tags.resource || selectedFeature.tags.mineral) && (
+            <small>Tài nguyên: {selectedFeature.tags.resource || selectedFeature.tags.mineral}</small>
+          )}
+          {selectedFeature.tags.ele && <small>Độ cao: {selectedFeature.tags.ele} m</small>}
+          {selectedFeature.tags.protection_title && (
+            <small>Phân hạng bảo vệ: {selectedFeature.tags.protection_title}</small>
+          )}
+          {(selectedFeature.tags.abandoned === 'yes' ||
+            selectedFeature.tags['abandoned:landuse'] ||
+            selectedFeature.tags['abandoned:man_made'] ||
+            selectedFeature.tags.disused === 'yes' ||
+            selectedFeature.tags['disused:landuse'] ||
+            selectedFeature.tags['disused:man_made']) && (
+            <small>
+              Trạng thái: {selectedFeature.tags.abandoned === 'yes' ||
+                selectedFeature.tags['abandoned:landuse'] ||
+                selectedFeature.tags['abandoned:man_made']
+                ? 'Bỏ hoang'
+                : 'Ngừng sử dụng'}
+            </small>
+          )}
+          {selectedFeature.tags['addr:street'] && <small>Địa chỉ: {selectedFeature.tags['addr:street']}</small>}
+          {selectedFeature.osm_url && (
+            <a href={selectedFeature.osm_url} target="_blank" rel="noreferrer">Xem trên OpenStreetMap ↗</a>
+          )}
+        </article>
+      )}
+    </div>
   )
 }

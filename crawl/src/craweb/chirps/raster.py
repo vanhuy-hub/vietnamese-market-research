@@ -1,6 +1,6 @@
 """
 Mục đích:
-    Cắt raster CHIRPS theo 34 tỉnh và tính lượng mưa năm trung bình theo diện tích.
+    Cắt raster CHIRPS và tính lượng mưa năm trung bình theo địa giới được chọn.
 
 Luồng xử lý:
     1. Kiểm tra raster có một band, EPSG:4326 và độ phân giải hợp lệ.
@@ -11,18 +11,18 @@ Luồng xử lý:
 Logic lõi:
     `mean(coverage_weight=area_spherical_m2)` cân theo diện tích thực của phần
     pixel giao polygon, tránh sai lệch do pixel ở các vĩ độ khác nhau hoặc chỉ
-    giao một phần biên tỉnh.
+    giao một phần biên địa giới.
 
 Thư viện:
     - math, pathlib: standard library.
     - numpy, rasterio, exactextract: xử lý raster/zonal statistics.
 
 Input/Output:
-    Input: annual GeoTIFF, 34 BoundaryFeature và năm/batch.
+    Input: annual GeoTIFF, danh sách BoundaryFeature và năm/batch.
     Output: GeoTIFF đã cắt cùng danh sách AnnualObservation.
 
 Lưu ý:
-    CHIRPS là sản phẩm trên đất liền. coverage_ratio thấp ở tỉnh đảo hoặc polygon
+    CHIRPS là sản phẩm trên đất liền. coverage_ratio thấp ở xã đảo hoặc polygon
     chứa mặt biển phải được kiểm tra, không được tự động điền 0.
 """
 
@@ -176,8 +176,30 @@ def extract_annual_observations(
                 f"exactextract returned unknown admin_area_id {admin_area_id}"
             )
 
+        raw_value = properties.get("annual_precipitation_mm")
+        if _is_missing_zonal_value(raw_value):
+            observations.append(
+                AnnualObservation(
+                    source_batch=source_batch,
+                    source_row_index=0,
+                    admin_area_id=admin_area_id,
+                    admin_level=boundary.admin_level,
+                    geo_code=boundary.code,
+                    geo_name=boundary.name,
+                    year=year,
+                    value_mm=None,
+                    status="no_coverage",
+                    valid_area_m2=0.0,
+                    coverage_ratio=0.0,
+                    valid_pixel_equivalent=0.0,
+                    source_file=source_file,
+                    spatial_resolution=metadata.resolution_label,
+                )
+            )
+            continue
+
         value = _required_finite_number(
-            properties.get("annual_precipitation_mm"),
+            raw_value,
             f"annual precipitation for {boundary.code}",
         )
         valid_area_m2 = _required_finite_number(
@@ -191,15 +213,15 @@ def extract_annual_observations(
 
         if value < 0:
             raise ValueError(
-                f"province {boundary.code} has negative precipitation: {value}"
+                f"area {boundary.code} has negative precipitation: {value}"
             )
         if valid_area_m2 <= 0 or pixel_equivalent <= 0:
-            raise ValueError(f"province {boundary.code} has no valid raster coverage")
+            raise ValueError(f"area {boundary.code} has no valid raster coverage")
 
         coverage_ratio = valid_area_m2 / boundary.area_m2
         if coverage_ratio <= 0 or coverage_ratio > 1.02:
             raise ValueError(
-                f"province {boundary.code} has invalid coverage ratio: "
+                f"area {boundary.code} has invalid coverage ratio: "
                 f"{coverage_ratio:.6f}"
             )
         coverage_ratio = min(coverage_ratio, 1.0)
@@ -209,10 +231,12 @@ def extract_annual_observations(
                 source_batch=source_batch,
                 source_row_index=0,
                 admin_area_id=admin_area_id,
+                admin_level=boundary.admin_level,
                 geo_code=boundary.code,
                 geo_name=boundary.name,
                 year=year,
                 value_mm=value,
+                status="",
                 valid_area_m2=valid_area_m2,
                 coverage_ratio=coverage_ratio,
                 valid_pixel_equivalent=pixel_equivalent,
@@ -224,7 +248,7 @@ def extract_annual_observations(
     observations.sort(key=lambda item: item.geo_code)
     if len(observations) != len(boundaries):
         raise ValueError(
-            f"zonal result has {len(observations)} provinces; "
+            f"zonal result has {len(observations)} areas; "
             f"expected {len(boundaries)}"
         )
 
@@ -233,10 +257,12 @@ def extract_annual_observations(
             source_batch=item.source_batch,
             source_row_index=index,
             admin_area_id=item.admin_area_id,
+            admin_level=item.admin_level,
             geo_code=item.geo_code,
             geo_name=item.geo_name,
             year=item.year,
             value_mm=item.value_mm,
+            status=item.status,
             valid_area_m2=item.valid_area_m2,
             coverage_ratio=item.coverage_ratio,
             valid_pixel_equivalent=item.valid_pixel_equivalent,
@@ -254,3 +280,14 @@ def _required_finite_number(value: object, field: str) -> float:
     if not math.isfinite(number):
         raise ValueError(f"{field} is not finite: {number}")
     return number
+
+
+def _is_missing_zonal_value(value: object) -> bool:
+    """Treat exactextract's None/NaN result as missing raster coverage."""
+
+    if value is None:
+        return True
+    try:
+        return math.isnan(float(value))
+    except (TypeError, ValueError):
+        return False

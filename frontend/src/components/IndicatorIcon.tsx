@@ -9,17 +9,29 @@ type IconKind =
   | 'education'
   | 'enterprise'
   | 'industry'
+  | 'investment'
+  | 'logistics'
   | 'population'
+  | 'soil'
+  | 'tourism'
+  | 'economy'
   | 'trend'
 
 function iconKind(code: string, domain: string): IconKind {
   const value = `${code} ${domain}`.toLowerCase()
   if (/rain|precipitation|climate|weather/.test(value)) return 'climate'
+  if (/tourism|travel/.test(value)) return 'tourism'
+  if (/logistics|freight|transport/.test(value)) return 'logistics'
+  if (/investment|fdi|construction|housing/.test(value)) return 'investment'
+  if (/soil|natural|resource/.test(value)) return 'soil'
   if (/enterprise|business|company/.test(value)) return 'enterprise'
   if (/population|labor|employment|worker/.test(value)) return 'population'
   if (/area|density|land/.test(value)) return 'area'
   if (/industry|industrial|manufacturing/.test(value)) return 'industry'
   if (/education|school|student/.test(value)) return 'education'
+  if (/economy|economic|grdp|trade|retail|revenue|market/.test(value)) {
+    return 'economy'
+  }
   return 'trend'
 }
 
@@ -65,6 +77,41 @@ export function IndicatorIcon({ code, domain }: IndicatorIconProps) {
         <>
           <path d="M3 21V10l6 3V9l6 4V7l6 3v11H3Z" />
           <path d="M7 17h1M12 17h1M17 17h1" />
+        </>
+      )}
+      {kind === 'investment' && (
+        <>
+          <path d="M4 21V8l8-4 8 4v13M2 21h20" />
+          <path d="M8 12h8M8 16h8M10 21v-3h4v3" />
+          <path d="m17 4 2-2 2 2" />
+        </>
+      )}
+      {kind === 'logistics' && (
+        <>
+          <path d="M3 6h11v11H3zM14 10h4l3 3v4h-7z" />
+          <circle cx="7" cy="18" r="2" />
+          <circle cx="17" cy="18" r="2" />
+          <path d="M5 10h7" />
+        </>
+      )}
+      {kind === 'tourism' && (
+        <>
+          <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+          <rect x="4" y="7" width="16" height="13" rx="2" />
+          <path d="M4 12h16M9 10v4M15 10v4" />
+        </>
+      )}
+      {kind === 'soil' && (
+        <>
+          <path d="M4 18h16M5 14h14M7 10h10" />
+          <path d="M12 10V5" />
+          <path d="M12 7c-3 0-5-2-5-4 3 0 5 1 5 4ZM12 6c3 0 5-2 5-4-3 0-5 1-5 4Z" />
+        </>
+      )}
+      {kind === 'economy' && (
+        <>
+          <path d="M4 20V10M10 20V6M16 20V13M22 20H2" />
+          <path d="m3 7 6-4 6 5 6-5" />
         </>
       )}
       {kind === 'education' && (

@@ -1,0 +1,77 @@
+{
+  "version": 1,
+  "source_code": "nso_pxweb",
+  "boundary_code": "vn_admin_2025_34",
+  "datasets": [
+    {
+      "database": "PLV12Vận tải và BCVT",
+      "table": "PL.V12.05.px"
+    }
+  ],
+  "aliases": [
+    {
+      "source_name": "Huế",
+      "target_admin_code": "46",
+      "notes": "Tên rút gọn của Thành phố Huế trong bộ địa giới 34 tỉnh."
+    },
+    {
+      "source_name": "Thành phố Huế",
+      "target_admin_code": "46",
+      "notes": "Tên đầy đủ của Thành phố Huế."
+    },
+    {
+      "source_name": "TP. Hồ Chí Minh",
+      "target_admin_code": "79",
+      "notes": "Biến thể có tiền tố TP."
+    },
+    {
+      "source_name": "TP.Hồ Chí Minh",
+      "target_admin_code": "79",
+      "notes": "Biến thể có tiền tố TP. không có khoảng trắng."
+    },
+    {
+      "source_name": "Thành phố Hồ Chí Minh",
+      "target_admin_code": "79",
+      "notes": "Tên đầy đủ của Thành phố Hồ Chí Minh."
+    }
+  ],
+  "not_applicable": [
+    {
+      "source_name": "CẢ NƯỚC",
+      "notes": "Phạm vi quốc gia, không phải một admin_area cấp tỉnh."
+    },
+    {
+      "source_name": "Đồng bằng sông Hồng",
+      "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+    },
+    {
+      "source_name": "Trung du và miền núi phía Bắc",
+      "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+    },
+    {
+      "source_name": "Bắc Trung Bộ",
+      "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+    },
+    {
+      "source_name": "Duyên hải Nam Trung Bộ và Tây Nguyên",
+      "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+    },
+    {
+      "source_name": "Bắc Trung Bộ và Duyên hải miền Trung",
+      "notes": "Biến thể vùng kinh tế - xã hội trong bảng lịch sử."
+    },
+    {
+      "source_name": "Tây Nguyên",
+      "notes": "Biến thể vùng kinh tế - xã hội trong bảng lịch sử."
+    },
+    {
+      "source_name": "Đông Nam Bộ",
+      "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+    },
+    {
+      "source_name": "Đồng bằng sông Cửu Long",
+      "notes": "Vùng kinh tế - xã hội, không phải đơn vị hành chính."
+    }
+  ],
+  "unresolved": []
+}

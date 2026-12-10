@@ -1,0 +1,163 @@
+{
+  "version": 1,
+  "scores": [
+    {
+      "indicator_code": "economic_growth_score",
+      "definition_version": 1,
+      "method": "weighted_percentile",
+      "unit": "điểm",
+      "minimum_history_years": 3,
+      "components": [
+        {
+          "role": "current_growth",
+          "indicator_code": "grdp_growth_index",
+          "transform": "subtract_index_base",
+          "weight": 0.7
+        },
+        {
+          "role": "three_year_geometric_growth",
+          "indicator_code": "grdp_growth_index",
+          "transform": "geometric_growth",
+          "window_years": 3,
+          "weight": 0.3
+        }
+      ]
+    },
+    {
+      "indicator_code": "market_purchasing_power_score",
+      "definition_version": 1,
+      "method": "weighted_percentile",
+      "unit": "điểm",
+      "components": [
+        {
+          "role": "grdp_per_capita",
+          "indicator_code": "grdp_per_capita",
+          "transform": "identity",
+          "weight": 0.4
+        },
+        {
+          "role": "retail_per_capita",
+          "indicator_code": "retail_and_service_revenue",
+          "denominator_indicator_code": "population",
+          "transform": "ratio",
+          "multiplier": 1000,
+          "weight": 0.4
+        },
+        {
+          "role": "population_scale",
+          "indicator_code": "population",
+          "transform": "identity",
+          "weight": 0.2
+        }
+      ]
+    },
+    {
+      "indicator_code": "tourism_revenue_growth",
+      "definition_version": 1,
+      "method": "year_over_year_growth",
+      "unit": "%",
+      "components": [
+        {
+          "role": "current_revenue",
+          "indicator_code": "tourism_revenue",
+          "transform": "identity",
+          "weight": 1
+        },
+        {
+          "role": "previous_revenue",
+          "indicator_code": "tourism_revenue",
+          "transform": "previous_year",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "indicator_code": "tourism_revenue_per_capita",
+      "definition_version": 1,
+      "method": "ratio",
+      "unit": "triệu đồng/người",
+      "components": [
+        {
+          "role": "tourism_revenue",
+          "indicator_code": "tourism_revenue",
+          "transform": "numerator",
+          "multiplier": 1000,
+          "weight": 1
+        },
+        {
+          "role": "population",
+          "indicator_code": "population",
+          "transform": "denominator",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "indicator_code": "tourism_market_score",
+      "definition_version": 1,
+      "method": "weighted_percentile",
+      "unit": "điểm",
+      "components": [
+        {
+          "role": "revenue_scale",
+          "indicator_code": "tourism_revenue",
+          "transform": "identity",
+          "weight": 0.4
+        },
+        {
+          "role": "revenue_growth",
+          "indicator_code": "tourism_revenue_growth",
+          "transform": "identity",
+          "weight": 0.3
+        },
+        {
+          "role": "revenue_per_capita",
+          "indicator_code": "tourism_revenue_per_capita",
+          "transform": "identity",
+          "weight": 0.3
+        }
+      ]
+    },
+    {
+      "indicator_code": "freight_volume_per_capita",
+      "definition_version": 1,
+      "method": "ratio",
+      "unit": "tấn/người",
+      "components": [
+        {
+          "role": "freight_volume",
+          "indicator_code": "freight_volume",
+          "transform": "numerator",
+          "multiplier": 1,
+          "weight": 1
+        },
+        {
+          "role": "population",
+          "indicator_code": "population",
+          "transform": "denominator",
+          "weight": 1
+        }
+      ]
+    },
+    {
+      "indicator_code": "logistics_activity_score",
+      "definition_version": 1,
+      "method": "weighted_percentile",
+      "unit": "điểm",
+      "components": [
+        {
+          "role": "freight_scale",
+          "indicator_code": "freight_volume",
+          "transform": "identity",
+          "weight": 0.6
+        },
+        {
+          "role": "freight_per_capita",
+          "indicator_code": "freight_volume_per_capita",
+          "transform": "identity",
+          "weight": 0.4
+        }
+      ]
+    }
+  ]
+}

@@ -1,6 +1,8 @@
 // Đọc và validate JSON.
 // Mở transaction.
-// Gắn các dataset có geo_name với boundary set 63 tỉnh.
+// Gắn các dataset có geo_name với boundary set được review trong config.
+// Khi config có datasets, chỉ những database/table đó được phân loại;
+// nhờ vậy cùng nguồn PXWeb có thể chứa cả địa giới 63 và 34 tỉnh.
 // Tự nối những tên tỉnh khớp duy nhất sau normalize.
 // Seed alias và classification thủ công.
 // Báo cáo độ phủ trên Silver.
@@ -24,9 +26,15 @@ type GeographyMappingConfig struct {
 	Version       int                     `json:"version"`
 	SourceCode    string                  `json:"source_code"`
 	BoundaryCode  string                  `json:"boundary_code"`
+	Datasets      []GeographyDatasetScope `json:"datasets,omitempty"`
 	Aliases       []GeographyAliasConfig  `json:"aliases"`
 	NotApplicable []GeographyMappingEntry `json:"not_applicable"`
 	Unresolved    []GeographyMappingEntry `json:"unresolved"`
+}
+
+type GeographyDatasetScope struct {
+	Database string `json:"database"`
+	Table    string `json:"table"`
 }
 
 type GeographyAliasConfig struct {
@@ -138,6 +146,20 @@ func validateGeographyMappingConfig(
 		return errors.New("boundary_code is required")
 	}
 
+	datasetKeys := make(map[string]struct{}, len(config.Datasets))
+	for index, dataset := range config.Datasets {
+		database := strings.TrimSpace(dataset.Database)
+		table := strings.TrimSpace(dataset.Table)
+		if database == "" || table == "" {
+			return fmt.Errorf("datasets[%d] requires database and table", index)
+		}
+		key := database + "\x00" + table
+		if _, exists := datasetKeys[key]; exists {
+			return fmt.Errorf("duplicate geography dataset scope %q/%q", database, table)
+		}
+		datasetKeys[key] = struct{}{}
+	}
+
 	seen := make(map[string]string)
 
 	registerName := func(
@@ -236,6 +258,7 @@ func SeedGeographyMappings(
 	if err != nil {
 		return report, err
 	}
+	datasetDatabases, datasetTables := geographyDatasetScope(config.Datasets)
 
 	if err := validateNormalizedConfigNames(
 		ctx,
@@ -253,13 +276,17 @@ func SeedGeographyMappings(
 		return report, err
 	}
 
-	if err := ensureDatasetsDoNotUseAnotherBoundary(
-		ctx,
-		tx,
-		sourceID,
-		boundarySetID,
-	); err != nil {
-		return report, err
+	if len(config.Datasets) > 0 {
+		if err := ensureDatasetsDoNotUseAnotherBoundary(
+			ctx,
+			tx,
+			sourceID,
+			boundarySetID,
+			datasetDatabases,
+			datasetTables,
+		); err != nil {
+			return report, err
+		}
 	}
 
 	report.DatasetsUpdated, err = classifyGeographicDatasets(
@@ -267,6 +294,8 @@ func SeedGeographyMappings(
 		tx,
 		sourceID,
 		boundarySetID,
+		datasetDatabases,
+		datasetTables,
 	)
 	if err != nil {
 		return report, err
@@ -559,6 +588,8 @@ func ensureDatasetsDoNotUseAnotherBoundary(
 	tx pgx.Tx,
 	sourceID int64,
 	boundarySetID int64,
+	datasetDatabases []string,
+	datasetTables []string,
 ) error {
 	const query = `
 		SELECT coalesce(
@@ -577,6 +608,13 @@ func ensureDatasetsDoNotUseAnotherBoundary(
 		  AND dataset.geography_boundary_set_id <> $2
 		  AND EXISTS (
 			  SELECT 1
+			  FROM unnest($3::text[], $4::text[])
+			      AS scope(source_database, source_table)
+			  WHERE scope.source_database = dataset.source_database
+			    AND scope.source_table = dataset.source_table
+		  )
+		  AND EXISTS (
+			  SELECT 1
 			  FROM silver.observations AS observation
 			  WHERE observation.dataset_id = dataset.id
 			    AND observation.geo_name IS NOT NULL
@@ -590,6 +628,8 @@ func ensureDatasetsDoNotUseAnotherBoundary(
 		query,
 		sourceID,
 		boundarySetID,
+		datasetDatabases,
+		datasetTables,
 	).Scan(&conflicts); err != nil {
 		return fmt.Errorf(
 			"check dataset boundary conflicts: %w",
@@ -612,6 +652,8 @@ func classifyGeographicDatasets(
 	tx pgx.Tx,
 	sourceID int64,
 	boundarySetID int64,
+	datasetDatabases []string,
+	datasetTables []string,
 ) (int64, error) {
 	const query = `
 		UPDATE catalog.datasets AS dataset
@@ -620,6 +662,16 @@ func classifyGeographicDatasets(
 			updated_at = now()
 		WHERE dataset.source_id = $1
 		  AND dataset.geography_boundary_set_id IS NULL
+		  AND (
+			  cardinality($3::text[]) = 0
+			  OR EXISTS (
+				  SELECT 1
+				  FROM unnest($3::text[], $4::text[])
+				      AS scope(source_database, source_table)
+				  WHERE scope.source_database = dataset.source_database
+				    AND scope.source_table = dataset.source_table
+			  )
+		  )
 		  AND EXISTS (
 			  SELECT 1
 			  FROM silver.observations AS observation
@@ -634,6 +686,8 @@ func classifyGeographicDatasets(
 		query,
 		sourceID,
 		boundarySetID,
+		datasetDatabases,
+		datasetTables,
 	)
 	if err != nil {
 		return 0, fmt.Errorf(
@@ -643,6 +697,18 @@ func classifyGeographicDatasets(
 	}
 
 	return tag.RowsAffected(), nil
+}
+
+func geographyDatasetScope(
+	datasets []GeographyDatasetScope,
+) ([]string, []string) {
+	databases := make([]string, 0, len(datasets))
+	tables := make([]string, 0, len(datasets))
+	for _, dataset := range datasets {
+		databases = append(databases, strings.TrimSpace(dataset.Database))
+		tables = append(tables, strings.TrimSpace(dataset.Table))
+	}
+	return databases, tables
 }
 
 func upsertAutomaticMappings(

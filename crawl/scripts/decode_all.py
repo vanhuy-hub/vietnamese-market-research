@@ -481,6 +481,10 @@ def decode_table(
         "output_sha256": sha256_file(csv_path),
     }
 
+    reference_period = raw_manifest.get("reference_period")
+    if reference_period is not None:
+        silver_manifest["reference_period"] = reference_period
+
     atomic_write_json(
         silver_manifest_path,
         silver_manifest,

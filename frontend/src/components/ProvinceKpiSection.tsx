@@ -16,6 +16,7 @@ import type {
   MarketHighlight,
   MarketHighlightsResult,
 } from '../types/market'
+import { groupMarketIndicators } from '../utils/marketIndicatorGroups'
 import { IndicatorIcon } from './IndicatorIcon'
 
 interface ProvinceKpiSectionProps {
@@ -40,6 +41,14 @@ const domainLabels: Record<string, string> = {
   enterprise: 'Doanh nghiệp',
   industry: 'Công nghiệp',
   education: 'Giáo dục',
+  economy: 'Kinh tế',
+  trade: 'Thương mại',
+  investment_construction: 'Đầu tư & xây dựng',
+  transport_logistics: 'Logistics & vận tải',
+  tourism: 'Du lịch',
+  climate: 'Khí hậu',
+  soil: 'Tài nguyên đất',
+  decision_support: 'Hỗ trợ quyết định',
 }
 
 function signedValue(value: number): string {
@@ -68,9 +77,16 @@ function trendSymbol(indicator: AreaIndicatorItem): string {
 }
 
 function sourceOriginLabel(source: IndicatorSource): string {
-  return source.data_origin === 'harmonized'
-    ? 'Đã quy đổi địa giới'
-    : 'Công bố trực tiếp'
+  switch (source.data_origin) {
+    case 'harmonized':
+      return 'Đã quy đổi địa giới'
+    case 'derived_metric':
+      return 'Chỉ tiêu hệ thống tính'
+    case 'derived_score':
+      return 'Điểm hỗ trợ quyết định'
+    default:
+      return 'Công bố trực tiếp'
+  }
 }
 
 function isAbortError(error: unknown): boolean {
@@ -217,6 +233,10 @@ export function ProvinceKpiSection({
       ),
     [highlightResult],
   )
+  const groupedIndicators = useMemo(
+    () => groupMarketIndicators(overview?.indicators ?? []),
+    [overview],
+  )
 
   useEffect(() => {
     if (!overview) return
@@ -314,13 +334,68 @@ export function ProvinceKpiSection({
           </div>
         </div>
       ) : (
-        <div className={`market-kpi-grid ${isRefreshing ? 'is-refreshing' : ''}`}>
-          {overview.indicators.map((indicator) => (
-            <KpiCard
-              key={`${indicator.id}-${JSON.stringify(indicator.dimensions ?? {})}`}
-              indicator={indicator}
-              highlight={highlightsByIndicator.get(indicator.code)}
-            />
+        <div className="market-kpi-groups">
+          <nav className="market-kpi-group-nav" aria-label="Nhóm chỉ tiêu thị trường">
+            {groupedIndicators.map((group) => (
+              <a key={group.key} href={`#market-kpi-group-${group.key}`}>
+                <span>{group.shortTitle}</span>
+                <strong>{group.indicatorCount}</strong>
+              </a>
+            ))}
+          </nav>
+
+          {groupedIndicators.map((group, groupIndex) => (
+            <section
+              key={group.key}
+              id={`market-kpi-group-${group.key}`}
+              className={`market-kpi-group market-kpi-group-${group.key}`}
+              aria-labelledby={`market-kpi-group-title-${group.key}`}
+            >
+              <header className="market-kpi-group-header">
+                <span className="market-kpi-group-index" aria-hidden="true">
+                  {String(groupIndex + 1).padStart(2, '0')}
+                </span>
+                <div>
+                  <h3 id={`market-kpi-group-title-${group.key}`}>{group.title}</h3>
+                  <p>{group.description}</p>
+                </div>
+                <span className="market-kpi-group-count">
+                  {group.indicatorCount} chỉ tiêu
+                </span>
+              </header>
+
+              <div className="market-kpi-subgroups">
+                {group.subgroups.map((subgroup) => (
+                  <section className="market-kpi-subgroup" key={subgroup.key}>
+                    <header className="market-kpi-subgroup-header">
+                      <span className="market-kpi-subgroup-icon">
+                        <IndicatorIcon
+                          code={subgroup.iconCode}
+                          domain={subgroup.iconDomain}
+                        />
+                      </span>
+                      <div>
+                        <h4>{subgroup.title}</h4>
+                        <p>{subgroup.description}</p>
+                      </div>
+                      <span>{subgroup.indicators.length}</span>
+                    </header>
+
+                    <div
+                      className={`market-kpi-grid ${isRefreshing ? 'is-refreshing' : ''}`}
+                    >
+                      {subgroup.indicators.map((indicator) => (
+                        <KpiCard
+                          key={`${indicator.id}-${JSON.stringify(indicator.dimensions ?? {})}`}
+                          indicator={indicator}
+                          highlight={highlightsByIndicator.get(indicator.code)}
+                        />
+                      ))}
+                    </div>
+                  </section>
+                ))}
+              </div>
+            </section>
           ))}
         </div>
       )}

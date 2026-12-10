@@ -70,11 +70,16 @@ class BoundaryFeature:
     code: str
     name: str
     geometry: dict[str, Any]
+    admin_level: int = 1
 
     def as_geojson_feature(self) -> dict[str, Any]:
         return {
             "type": "Feature",
-            "properties": {"geo_code": self.code, "geo_name": self.name},
+            "properties": {
+                "geo_code": self.code,
+                "geo_name": self.name,
+                "admin_level": self.admin_level,
+            },
             "geometry": self.geometry,
         }
 
@@ -85,8 +90,10 @@ class SoilObservation:
     source_row_index: int
     geo_code: str
     geo_name: str
+    admin_level: int
     property_code: str
     property_label: str
     unit: str
-    value: float
+    value: float | None
+    status: str
     source_files: tuple[str, ...]

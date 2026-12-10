@@ -12,7 +12,7 @@ Thư viện:
     Standard library: argparse, pathlib. Third-party gián tiếp: rasterio.
 
 Input/Output:
-    Input: GeoJSON 34 tỉnh và Internet.
+    Input: GeoJSON địa giới Việt Nam và Internet.
     Output: data/soilgrids/vietnam/<property>/*.tif.
 
 Lưu ý:
@@ -31,11 +31,19 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Stream Vietnam subsets from SoilGrids COGs.")
     parser.add_argument("--boundary-file", type=Path, required=True)
     parser.add_argument("--output-dir", type=Path, default=Path("data/soilgrids/vietnam"))
-    parser.add_argument("--expected-areas", type=int, default=34)
+    parser.add_argument("--admin-level", type=int, choices=(1, 3), default=1)
+    parser.add_argument("--expected-areas", type=int, default=None)
     parser.add_argument("--overwrite", action="store_true")
     args = parser.parse_args()
+    expected_areas = args.expected_areas
+    if expected_areas is None:
+        expected_areas = {1: 34, 3: 3321}[args.admin_level]
     manifest = fetch_vietnam_subsets(
-        args.boundary_file, args.output_dir, args.expected_areas, args.overwrite,
+        args.boundary_file,
+        args.output_dir,
+        expected_areas,
+        args.overwrite,
+        args.admin_level,
     )
     print(f"SoilGrids Vietnam subsets ready: {manifest}")
 

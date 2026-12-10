@@ -23,7 +23,7 @@ export interface IndicatorSource {
   name: string
   database: string
   table: string
-  data_origin: 'direct' | 'harmonized'
+  data_origin: 'direct' | 'harmonized' | 'derived_metric' | 'derived_score'
   crosswalk_code?: string
   aggregation_method?: string
   rule_version?: number

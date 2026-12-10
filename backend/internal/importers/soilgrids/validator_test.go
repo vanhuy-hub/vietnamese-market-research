@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -11,7 +12,7 @@ import (
 )
 
 func TestLoadArtifact(t *testing.T) {
-	directory := writeTestArtifact(t, false, false)
+	directory := writeTestArtifact(t, false, false, 1, 1, false)
 
 	artifact, err := LoadArtifact(directory)
 	if err != nil {
@@ -25,8 +26,49 @@ func TestLoadArtifact(t *testing.T) {
 	}
 }
 
+func TestLoadArtifactAcceptsWardLevel(t *testing.T) {
+	directory := writeTestArtifact(t, false, false, 3, 3, false)
+	artifact, err := LoadArtifact(directory)
+	if err != nil {
+		t.Fatalf("LoadArtifact() error = %v", err)
+	}
+	if artifact.Manifest.GeographyAdminLevel != 3 || artifact.Rows[0].GeoLevel != 3 {
+		t.Fatalf("unexpected ward artifact: %+v", artifact.Manifest)
+	}
+}
+
+func TestLoadArtifactDefaultsLegacyManifestToProvince(t *testing.T) {
+	directory := writeTestArtifact(t, false, false, 0, 1, false)
+	artifact, err := LoadArtifact(directory)
+	if err != nil {
+		t.Fatalf("LoadArtifact() error = %v", err)
+	}
+	if artifact.Manifest.GeographyAdminLevel != 1 {
+		t.Fatalf("admin level = %d, want 1", artifact.Manifest.GeographyAdminLevel)
+	}
+}
+
+func TestLoadArtifactRejectsGeoLevelMismatch(t *testing.T) {
+	directory := writeTestArtifact(t, false, false, 3, 1, false)
+	_, err := LoadArtifact(directory)
+	if err == nil || !strings.Contains(err.Error(), "invalid geography") {
+		t.Fatalf("expected geo level error, got %v", err)
+	}
+}
+
+func TestLoadArtifactAcceptsWardNoCoverageRows(t *testing.T) {
+	directory := writeTestArtifact(t, false, false, 3, 3, true)
+	artifact, err := LoadArtifact(directory)
+	if err != nil {
+		t.Fatalf("LoadArtifact() error = %v", err)
+	}
+	if artifact.Rows[0].Value != "" || artifact.Rows[0].Status != "no_coverage" {
+		t.Fatalf("unexpected no-coverage row: %+v", artifact.Rows[0])
+	}
+}
+
 func TestLoadArtifactRejectsDuplicatePropertyProvince(t *testing.T) {
-	directory := writeTestArtifact(t, true, false)
+	directory := writeTestArtifact(t, true, false, 1, 1, false)
 
 	_, err := LoadArtifact(directory)
 	if err == nil || !strings.Contains(err.Error(), "duplicates") {
@@ -35,7 +77,7 @@ func TestLoadArtifactRejectsDuplicatePropertyProvince(t *testing.T) {
 }
 
 func TestLoadArtifactRejectsOutputChecksumMismatch(t *testing.T) {
-	directory := writeTestArtifact(t, false, true)
+	directory := writeTestArtifact(t, false, true, 1, 1, false)
 
 	_, err := LoadArtifact(directory)
 	if err == nil || !strings.Contains(err.Error(), "output checksum") {
@@ -43,7 +85,12 @@ func TestLoadArtifactRejectsOutputChecksumMismatch(t *testing.T) {
 	}
 }
 
-func writeTestArtifact(t *testing.T, duplicate, corruptChecksum bool) string {
+func writeTestArtifact(
+	t *testing.T,
+	duplicate, corruptChecksum bool,
+	manifestLevel, csvLevel int16,
+	noCoverage bool,
+) string {
 	t.Helper()
 	directory := t.TempDir()
 
@@ -64,11 +111,15 @@ func writeTestArtifact(t *testing.T, duplicate, corruptChecksum bool) string {
 	if duplicate {
 		secondCode = "01"
 	}
+	valueOne, valueTwo := "5.500000,,", "6.250000,,"
+	if noCoverage {
+		valueOne, valueTwo = ",no_coverage,", ",no_coverage,"
+	}
 	dimensions := `{"soil_property":{"code":"phh2o","label":"pH đất trong nước"},"depth":{"code":"0-5cm","label":"0-5cm"},"prediction":"mean","resolution_m":1000,"unit":"pH"}`
 	csvPayload := []byte(
 		"source_batch,source_row_index,period_code,period_label,period_year,geo_code,geo_name,geo_level,value,status,dimensions\n" +
-			"1,0,,,,01,Tỉnh A,1,5.500000,,\"" + strings.ReplaceAll(dimensions, "\"", "\"\"") + "\"\n" +
-			"1,1,,,," + secondCode + ",Tỉnh B,1,6.250000,,\"" + strings.ReplaceAll(dimensions, "\"", "\"\"") + "\"\n",
+			fmt.Sprintf("1,0,,,,01,Tỉnh A,%d,%s\"%s\"\n", csvLevel, valueOne, strings.ReplaceAll(dimensions, "\"", "\"\"")) +
+			fmt.Sprintf("1,1,,,,%s,Tỉnh B,%d,%s\"%s\"\n", secondCode, csvLevel, valueTwo, strings.ReplaceAll(dimensions, "\"", "\"\"")),
 	)
 	mustWrite(t, filepath.Join(directory, "observations.csv"), csvPayload)
 	outputSHA := checksum(csvPayload)
@@ -77,10 +128,11 @@ func writeTestArtifact(t *testing.T, duplicate, corruptChecksum bool) string {
 	}
 
 	manifest := Manifest{
-		SchemaVersion:  1,
-		Status:         "completed",
-		CreatedAt:      "2026-12-07T00:00:00Z",
-		SourceSnapshot: "20261207T000000Z",
+		SchemaVersion:       1,
+		Status:              "completed",
+		CreatedAt:           "2026-12-07T00:00:00Z",
+		SourceSnapshot:      "20261207T000000Z",
+		GeographyAdminLevel: manifestLevel,
 		Source: Source{
 			Code:      "isric_soilgrids",
 			Name:      "ISRIC SoilGrids 2.0",
@@ -106,7 +158,7 @@ func writeTestArtifact(t *testing.T, duplicate, corruptChecksum bool) string {
 		ExpectedAreaCount:    2,
 		ExpectedCells:        2,
 		RowCount:             2,
-		IncludeNulls:         false,
+		IncludeNulls:         noCoverage,
 	}
 	manifestPayload, err := json.Marshal(manifest)
 	if err != nil {

@@ -173,6 +173,19 @@ type CatalogIndicatorAggregationRule struct {
 	IsActive               bool
 	CreatedAt              pgtype.Timestamptz
 	UpdatedAt              pgtype.Timestamptz
+	WeightIndicatorID      *int64
+}
+
+// Định nghĩa có phiên bản cho score và các chỉ tiêu dẫn xuất có lineage.
+type CatalogMarketScoreDefinition struct {
+	ID                int64
+	IndicatorID       int64
+	DefinitionVersion int32
+	Method            string
+	Definition        []byte
+	IsActive          bool
+	CreatedAt         pgtype.Timestamptz
+	UpdatedAt         pgtype.Timestamptz
 }
 
 type CatalogSource struct {
@@ -257,6 +270,81 @@ type GisBoundarySet struct {
 	CreatedAt     pgtype.Timestamptz
 }
 
+// Selected OpenStreetMap infrastructure, amenities, natural resources and extraction sites used by map layers and area summaries.
+type GisOsmFeature struct {
+	ID                 int64
+	CurrentImportRunID int64
+	OsmType            string
+	OsmID              int64
+	FeatureType        string
+	Subtype            *string
+	Name               *string
+	Tags               []byte
+	Geom               interface{}
+	SourceSnapshot     string
+	IsActive           bool
+	FirstSeenAt        pgtype.Timestamptz
+	LastSeenAt         pgtype.Timestamptz
+}
+
+// Spatial membership and clipped length/area of selected OSM features by administrative area.
+type GisOsmFeatureAdminArea struct {
+	FeatureID            int64
+	AdminAreaID          int64
+	BoundarySetID        int64
+	IntersectionLengthKm pgtype.Numeric
+	IntersectionAreaKm2  pgtype.Numeric
+	CreatedAt            pgtype.Timestamptz
+}
+
+type GisOsmImportRun struct {
+	ID                   int64
+	SourceID             int64
+	BoundarySetID        int64
+	SourceSnapshot       string
+	SourcePath           string
+	SourceSha256         string
+	Status               string
+	StagedFeatureCount   *int64
+	ActiveFeatureCount   *int64
+	FeatureAreaLinkCount *int64
+	Metadata             []byte
+	ErrorMessage         *string
+	StartedAt            pgtype.Timestamptz
+	CompletedAt          pgtype.Timestamptz
+	CreatedAt            pgtype.Timestamptz
+	// Version of the Flex selection and normalization logic; bump it to reprocess the same PBF safely.
+	ProcessorVersion string
+}
+
+type GoldDerivedIndicatorValue struct {
+	ID                int64
+	ScoreDefinitionID int64
+	IndicatorID       int64
+	BoundarySetID     int64
+	AdminAreaID       int64
+	PeriodYear        int16
+	Value             pgtype.Numeric
+	Unit              string
+	ComputationStatus string
+	Components        []byte
+	// derived_score cho điểm xếp hạng; derived_metric cho tăng trưởng, tỷ lệ và chỉ tiêu có đơn vị nghiệp vụ.
+	DataOrigin string
+	CreatedAt  pgtype.Timestamptz
+	UpdatedAt  pgtype.Timestamptz
+}
+
+type GoldDerivedIndicatorValueInput struct {
+	DerivedValueID   int64
+	InputIndicatorID int64
+	InputRole        string
+	SourceFacts      []byte
+	RawValue         pgtype.Numeric
+	NormalizedScore  pgtype.Numeric
+	Weight           pgtype.Numeric
+	CreatedAt        pgtype.Timestamptz
+}
+
 // Computed indicator values for target boundaries; raw source facts remain in gold.indicator_values.
 type GoldHarmonizedIndicatorValue struct {
 	ID                      int64
@@ -314,7 +402,6 @@ type GoldIndicatorValue struct {
 	UpdatedAt       pgtype.Timestamptz
 }
 
-// Direct and harmonized Market facts with provenance; lower origin_priority wins before snapshot recency.
 type GoldMarketIndicatorCandidate struct {
 	ID                      int64
 	AdminAreaID             *int64

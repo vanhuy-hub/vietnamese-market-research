@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -19,6 +20,10 @@ import (
 
 const (
 	nsoSourceCode = "nso_pxweb"
+)
+
+var qualifiedYearPattern = regexp.MustCompile(
+	`(?i)^(?:sơ\s+bộ|ước\s+tính)\s+(\d{4})$`,
 )
 
 type dimensionValue struct {
@@ -254,6 +259,23 @@ func domainForDatabase(databaseName string) (string, error) {
 	case "Công nghiệp":
 		return "industry", nil
 
+	case "Thương mại":
+		return "trade", nil
+
+	case "Tài khoản quốc gia":
+		return "economy", nil
+
+	case "Đầu tư", "Đầu tư và xây dựng":
+		return "investment_construction", nil
+
+	case "Du lịch":
+		return "tourism", nil
+
+	case "PLV12Vận tải và BCVT",
+		"Vận tải và Bưu chính viễn thông",
+		"Vận tải và Bưu chính, Viễn thông":
+		return "transport_logistics", nil
+
 	default:
 		return "", fmt.Errorf(
 			"unsupported PXWeb database %q",
@@ -362,9 +384,10 @@ func upsertDataset(
 
 	metadataJSON, err := json.Marshal(
 		map[string]any{
-			"batch_count":   dataset.Manifest.BatchCount,
-			"decoded_at":    dataset.Manifest.DecodedAt,
-			"has_geography": dataset.HasGeography,
+			"batch_count":      dataset.Manifest.BatchCount,
+			"decoded_at":       dataset.Manifest.DecodedAt,
+			"has_geography":    dataset.HasGeography,
+			"reference_period": dataset.Manifest.ReferencePeriod,
 		},
 	)
 	if err != nil {
@@ -443,6 +466,7 @@ func createImportRun(
 			"silver_csv_path":      dataset.CSVPath,
 			"decoded_at":           dataset.Manifest.DecodedAt,
 			"validated_rows":       dataset.ActualRows,
+			"reference_period":     dataset.Manifest.ReferencePeriod,
 		},
 	)
 	if err != nil {
@@ -683,6 +707,11 @@ func observationCopyRow(
 		}
 
 		periodYear = parsedYear
+	} else if manifest.ReferencePeriod != nil {
+		reference := manifest.ReferencePeriod
+		periodCode = strconv.Itoa(int(reference.Year))
+		periodLabel = reference.Label
+		periodYear = reference.Year
 	}
 
 	var geoCode any
@@ -750,10 +779,14 @@ func parsePeriodYear(value string) (any, error) {
 		return nil, nil
 	}
 
-	year, err := strconv.Atoi(value)
+	yearText := value
+	if matches := qualifiedYearPattern.FindStringSubmatch(value); matches != nil {
+		yearText = matches[1]
+	}
+
+	year, err := strconv.Atoi(yearText)
 	if err != nil {
-		// Một số dataset tương lai có thể dùng "Sơ bộ 2024"
-		// hoặc dạng kỳ khác. Không ép sai thành year.
+		// Dạng kỳ khác năm, ví dụ quý/tháng, không được ép thành năm.
 		return nil, nil
 	}
 

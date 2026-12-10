@@ -1,33 +1,40 @@
 /**
  * Trang hồ sơ một tỉnh/thành phố.
  *
- * Input: ProvinceDetail và WardSummary[] từ route loader.
- * Output: breadcrumb, thông tin hành chính, polygon trên WeMap và danh sách con.
- * Logic lõi: route loader tải detail và children song song; geometry chỉ xuất
- * hiện trong detail để danh sách xã/phường vẫn nhẹ.
- * Thư viện: React Router loader data/Link và MarketMap hiện có.
+ * Input: ProvinceDetail, danh sách con, GeoJSON cấp xã và dữ liệu Gold.
+ * Output: hồ sơ, bản đồ hành chính có thể bấm, KPI và hai bản đồ OSM chuyên đề.
+ * Logic lõi: click polygon chỉ chọn vùng, nút xác nhận mới điều hướng bằng mã;
+ * hạ tầng và tài nguyên dùng viewport riêng với bản đồ hành chính đầu trang.
+ * Thư viện: React Router, WeMap và các component thị trường nội bộ.
  */
-import { Link, useLoaderData } from 'react-router'
+import { Link, useLoaderData, useNavigate } from 'react-router'
 
-import { MarketMap } from '../components/MarketMap'
+import { AdministrativeMap } from '../components/AdministrativeMap'
 import { MarketComparisonSection } from '../components/MarketComparisonSection'
 import { MarketScreeningSection } from '../components/MarketScreeningSection'
 import { MarketTrendSection } from '../components/MarketTrendSection'
 import { ProvinceKpiSection } from '../components/ProvinceKpiSection'
+import { ProvinceSpatialSections } from '../components/ProvinceSpatialSections'
 import { WardList } from '../components/WardList'
 import {
   fallbackProvinceVisual,
   provinceVisual,
 } from '../data/provinceImages'
-import type { ProvinceDetail, WardSummary } from '../types/geography'
+import type {
+  ProvinceDetail,
+  WardBoundaryFeatureCollection,
+  WardSummary,
+} from '../types/geography'
 import type {
   AreaIndicatorOverview,
   MarketIndicatorSummary,
 } from '../types/market'
+import { wardPath } from '../utils/geographyPath'
 
 interface ProvinceLoaderData {
   province: ProvinceDetail
   wards: WardSummary[]
+  wardBoundaries: WardBoundaryFeatureCollection
   indicatorOverview: AreaIndicatorOverview | null
   marketYears: number[]
   availableIndicators: MarketIndicatorSummary[]
@@ -38,9 +45,11 @@ const numberFormatter = new Intl.NumberFormat('vi-VN', {
 })
 
 export function ProvinceDetailPage() {
+  const navigate = useNavigate()
   const {
     province,
     wards,
+    wardBoundaries,
     indicatorOverview,
     marketYears,
     availableIndicators,
@@ -119,7 +128,21 @@ export function ProvinceDetailPage() {
 
           <div className="map-panel map-panel-detail">
             {accessToken ? (
-              <MarketMap accessToken={accessToken} focusedArea={province} />
+              <AdministrativeMap
+                accessToken={accessToken}
+                focusedArea={province}
+                wardBoundaries={wardBoundaries}
+                onWardOpen={(ward) => {
+                  void navigate(
+                    wardPath(
+                      province.code,
+                      province.name,
+                      ward.code,
+                      ward.name,
+                    ),
+                  )
+                }}
+              />
             ) : (
               <div className="map-unavailable">
                 Thiếu WEMAP_ACCESS_TOKEN nên chưa thể hiển thị bản đồ.
@@ -201,6 +224,11 @@ export function ProvinceDetailPage() {
           <small>Xã / Phường</small>
         </article>
       </section>
+
+      <ProvinceSpatialSections
+        accessToken={accessToken}
+        province={province}
+      />
 
       <ProvinceKpiSection
         overview={indicatorOverview}

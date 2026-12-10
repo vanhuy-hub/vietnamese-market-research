@@ -1,3 +1,31 @@
+"""
+Mục đích:
+    Đọc metadata và export dữ liệu từ giao diện ASP.NET WebForms của PXWeb.
+
+Input/Output:
+    Input là database/table, HTML trang chọn biến và tập giá trị cần export.
+    Output là PxTableMetadata hoặc HttpResponse chứa JSON-stat/CSV/PX/XLSX.
+
+Luồng xử lý:
+    1. GET trang chọn biến và giữ session cookie.
+    2. Parse tiêu đề, dimension, option và hidden field của WebForms.
+    3. Tạo metadata mà không phụ thuộc REST API.
+    4. POST các option đã chọn cùng VIEWSTATE/EVENTVALIDATION để export dữ liệu.
+
+Logic lõi:
+    Tên dimension được ghép với ValuesListBox bằng prefix control ASP.NET.
+    Cách này cho phép crawl các database chỉ xuất hiện trên giao diện, ví dụ
+    `Thương mại`, nhưng vẫn giữ mã option chính xác khi POST.
+
+Thư viện:
+    Chỉ dùng Python standard library: html.parser, urllib, http.cookiejar,
+    dataclasses, json, math, re và time.
+
+Lưu ý:
+    Parser cố ý báo lỗi khi thiếu title/dimension/options thay vì âm thầm tạo
+    metadata sai. Cấu trúc control WebForms thay đổi cần được cập nhật cùng test.
+"""
+
 from __future__ import annotations
 
 import http.cookiejar
@@ -13,7 +41,7 @@ from html.parser import HTMLParser
 
 from craweb.client import HttpResponse, PxWebError
 from craweb.config import Settings
-from craweb.models import PxTableMetadata
+from craweb.models import PxDimension, PxTableMetadata
 from craweb.jsonstat_response import normalize_json_stat_response
 
 WEBFORM_FORMATS = {
@@ -37,6 +65,7 @@ class FormOption:
 class FormSelect:
     name: str
     options: tuple[FormOption, ...]
+    label: str | None = None
 
     def default_value(self) -> str | None:
         for option in self.options:
@@ -48,6 +77,7 @@ class FormSelect:
 @dataclass(frozen=True)
 class SelectionForm:
     action: str
+    title: str
     hidden_fields: tuple[tuple[str, str], ...]
     selects: tuple[FormSelect, ...]
     submit_controls: tuple[tuple[str, str], ...]
@@ -64,14 +94,19 @@ class _SelectionFormParser(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.in_form = False
         self.action = ""
+        self.title = ""
         self.hidden_fields: list[tuple[str, str]] = []
         self.selects: list[FormSelect] = []
         self.submit_controls: list[tuple[str, str]] = []
         self._select_name: str | None = None
+        self._select_label: str | None = None
         self._select_options: list[FormOption] = []
         self._option_value: str | None = None
         self._option_selected = False
         self._option_text: list[str] = []
+        self._dimension_titles: dict[str, str] = {}
+        self._dimension_title_key: str | None = None
+        self._dimension_title_text: list[str] = []
 
     @staticmethod
     def _attrs(attrs: list[tuple[str, str | None]]) -> dict[str, str]:
@@ -81,12 +116,26 @@ class _SelectionFormParser(HTMLParser):
         self, tag: str, attrs: list[tuple[str, str | None]]
     ) -> None:
         values = self._attrs(attrs)
+        if (
+            tag == "meta"
+            and values.get("name", "").casefold() == "description"
+        ):
+            self.title = values.get("content", "").strip()
+            return
         if tag == "form" and values.get("id") == "aspnetForm":
             self.in_form = True
             self.action = values.get("action", "")
             return
         if not self.in_form:
             return
+        if tag == "span":
+            control_id = values.get("id", "")
+            if control_id.endswith("_VariableTitle"):
+                self._dimension_title_key = control_id.removesuffix(
+                    "_VariableTitle"
+                )
+                self._dimension_title_text = []
+                return
         if tag == "input":
             name = values.get("name")
             input_type = values.get("type", "text").lower()
@@ -96,6 +145,12 @@ class _SelectionFormParser(HTMLParser):
                 self.submit_controls.append((name, values.get("value", "")))
         elif tag == "select":
             self._select_name = values.get("name") or None
+            normalized_id = (
+                values.get("id")
+                or values.get("name", "").replace("$", "_")
+            )
+            control_prefix = normalized_id.removesuffix("_ValuesListBox")
+            self._select_label = self._dimension_titles.get(control_prefix)
             self._select_options = []
         elif tag == "option" and self._select_name:
             self._option_value = values.get("value", "")
@@ -103,11 +158,19 @@ class _SelectionFormParser(HTMLParser):
             self._option_text = []
 
     def handle_data(self, data: str) -> None:
+        if self._dimension_title_key is not None:
+            self._dimension_title_text.append(data)
         if self._option_value is not None:
             self._option_text.append(data)
 
     def handle_endtag(self, tag: str) -> None:
-        if tag == "option" and self._option_value is not None:
+        if tag == "span" and self._dimension_title_key is not None:
+            label = "".join(self._dimension_title_text).strip()
+            if label:
+                self._dimension_titles[self._dimension_title_key] = label
+            self._dimension_title_key = None
+            self._dimension_title_text = []
+        elif tag == "option" and self._option_value is not None:
             self._select_options.append(
                 FormOption(
                     value=self._option_value,
@@ -120,9 +183,14 @@ class _SelectionFormParser(HTMLParser):
             self._option_text = []
         elif tag == "select" and self._select_name:
             self.selects.append(
-                FormSelect(self._select_name, tuple(self._select_options))
+                FormSelect(
+                    self._select_name,
+                    tuple(self._select_options),
+                    self._select_label,
+                )
             )
             self._select_name = None
+            self._select_label = None
             self._select_options = []
         elif tag == "form" and self.in_form:
             self.in_form = False
@@ -133,6 +201,7 @@ def parse_selection_form(html: str) -> SelectionForm:
     parser.feed(html)
     form = SelectionForm(
         action=parser.action,
+        title=parser.title,
         hidden_fields=tuple(parser.hidden_fields),
         selects=tuple(parser.selects),
         submit_controls=tuple(parser.submit_controls),
@@ -140,6 +209,47 @@ def parse_selection_form(html: str) -> SelectionForm:
     if not form.hidden_fields or not form.dimension_selects:
         raise PxWebError("PXWeb selection form was not found or has changed")
     return form
+
+
+def metadata_from_selection_form(
+    form: SelectionForm,
+    database_id: str,
+    table_id: str,
+) -> PxTableMetadata:
+    """Chuyển control WebForms thành contract metadata dùng chung của crawler."""
+    if not form.title:
+        raise PxWebError("PXWeb page does not contain a metadata description")
+
+    dimensions: list[PxDimension] = []
+    seen_codes: set[str] = set()
+
+    for index, select in enumerate(form.dimension_selects, start=1):
+        code = (select.label or f"dimension_{index}").strip()
+        if not code:
+            raise PxWebError(f"PXWeb dimension {index} has a blank title")
+        if code in seen_codes:
+            raise PxWebError(f"PXWeb contains duplicate dimension title {code!r}")
+        if not select.options:
+            raise PxWebError(f"PXWeb dimension {code!r} has no values")
+
+        seen_codes.add(code)
+        normalized_code = code.casefold()
+        dimensions.append(
+            PxDimension(
+                code=code,
+                text=code,
+                values=tuple(option.value for option in select.options),
+                value_texts=tuple(option.label for option in select.options),
+                is_time=normalized_code in {"năm", "year", "time"},
+            )
+        )
+
+    return PxTableMetadata(
+        database_id=database_id,
+        table_id=table_id,
+        title=form.title,
+        dimensions=tuple(dimensions),
+    )
 
 
 def resolve_webform_format(response_format: str) -> str:
@@ -273,14 +383,12 @@ class PxWebFormClient:
             self._last_request_at = time.monotonic()
         return result
 
-    def fetch_data(
+    def _load_selection_page(
         self,
         database_id: str,
         table_id: str,
-        metadata: PxTableMetadata,
-        selections: dict[str, tuple[str, ...]],
-        response_format: str = "json-stat2",
-    ) -> HttpResponse:
+    ) -> tuple[str, str, SelectionForm]:
+        """GET trang chọn biến một lần và trả URL, HTML cùng form đã parse."""
         page_url = self.page_url(database_id, table_id)
         page_request = urllib.request.Request(
             page_url,
@@ -292,7 +400,29 @@ class PxWebFormClient:
         )
         page = self._open(page_request)
         html = page.body.decode("utf-8-sig", "replace")
-        form = parse_selection_form(html)
+        return page_url, html, parse_selection_form(html)
+
+    def get_metadata(
+        self,
+        database_id: str,
+        table_id: str,
+    ) -> PxTableMetadata:
+        """Đọc metadata trực tiếp từ trang WebForms, không gọi REST API."""
+        _, _, form = self._load_selection_page(database_id, table_id)
+        return metadata_from_selection_form(form, database_id, table_id)
+
+    def fetch_data(
+        self,
+        database_id: str,
+        table_id: str,
+        metadata: PxTableMetadata,
+        selections: dict[str, tuple[str, ...]],
+        response_format: str = "json-stat2",
+    ) -> HttpResponse:
+        page_url, _, form = self._load_selection_page(
+            database_id,
+            table_id,
+        )
         fields = build_post_fields(
             form,
             metadata,

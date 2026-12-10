@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "description": "Bảng địa phương ưu tiên của nhóm Vận tải và logistics cho MVP.",
+  "targets": [
+    {
+      "database": "PLV12Vận tải và BCVT",
+      "table": "PL.V12.05.px",
+      "title": "Khối lượng hàng hoá vận chuyển phân theo địa phương(*)"
+    }
+  ]
+}

@@ -163,6 +163,7 @@ func printReport(options options, report harmonized.BuildReport) {
 	fmt.Printf("rules seeded: %d\n", report.RulesSeeded)
 	fmt.Printf("  sum: %d\n", report.SumRules)
 	fmt.Printf("  ratio: %d\n", report.RatioRules)
+	fmt.Printf("  weighted average: %d\n", report.WeightedRules)
 	fmt.Printf("  unsupported: %d\n", report.UnsupportedRules)
 	fmt.Printf("previous values replaced: %d\n", report.ReplacedValues)
 	fmt.Printf("harmonized values: %d\n", report.TotalValues)

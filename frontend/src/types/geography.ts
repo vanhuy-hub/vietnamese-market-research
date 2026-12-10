@@ -3,11 +3,16 @@
  *
  * Input: JSON từ geography API của backend.
  * Output: kiểu TypeScript cho search, danh sách tỉnh/xã và bản đồ chi tiết.
- * Logic lõi: dữ liệu danh sách không mang geometry; chỉ trang chi tiết mới tải
- * polygon, bbox và center để tránh payload lớn.
+ * Logic lõi: dữ liệu danh sách không mang geometry; detail tải polygon đơn,
+ * còn WardBoundaryFeatureCollection chỉ phục vụ lớp bản đồ cấp xã.
  * Thư viện: chỉ dùng type Polygon/MultiPolygon từ geojson.
  */
-import type { MultiPolygon, Polygon } from 'geojson'
+import type {
+  Feature,
+  FeatureCollection,
+  MultiPolygon,
+  Polygon,
+} from 'geojson'
 
 export type MapCenter = [longitude: number, latitude: number]
 
@@ -88,5 +93,24 @@ export interface WardSummary extends AreaSearchResult {
 export interface WardDetail extends AdminAreaDetail {
   area_km2: number | null
   postal_code?: string
+}
+
+export interface WardBoundaryProperties {
+  code: string
+  name: string
+  full_name: string
+  admin_type: string
+}
+
+export type WardBoundaryFeature = Feature<
+  Polygon | MultiPolygon,
+  WardBoundaryProperties
+> & {
+  id: number
+}
+
+export interface WardBoundaryFeatureCollection
+  extends FeatureCollection<Polygon | MultiPolygon, WardBoundaryProperties> {
+  features: WardBoundaryFeature[]
 }
 

@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "description": "Các bảng thương mại và sức mua chỉ được PXWeb công bố qua giao diện WebForms tại thời điểm cấu hình.",
+  "targets": [
+    {
+      "database": "Thương mại",
+      "table": "V08.02.px",
+      "title": "Tổng mức bán lẻ hàng hóa và doanh thu dịch vụ tiêu dùng theo giá hiện hành phân theo địa phương"
+    },
+    {
+      "database": "Thương mại",
+      "table": "V08.04.px",
+      "title": "Số lượng chợ có đến 31/12 hàng năm phân theo hạng và theo địa phương"
+    },
+    {
+      "database": "Thương mại",
+      "table": "V08.05.px",
+      "title": "Số lượng siêu thị có đến 31/12 hàng năm phân theo địa phương"
+    },
+    {
+      "database": "Thương mại",
+      "table": "V08.06.px",
+      "title": "Số lượng trung tâm thương mại có đến 31/12 hàng năm phân theo địa phương"
+    }
+  ]
+}

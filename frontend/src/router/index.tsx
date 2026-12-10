@@ -20,6 +20,7 @@ import {
   getGeographySummary,
   getStoredBoundaryCode,
   getProvinceByCode,
+  getProvinceWardBoundaries,
   getWardByProvinceAndCode,
   listProvinces,
   listProvinceWards,
@@ -98,9 +99,10 @@ async function provinceLoader({ params, request }: LoaderFunctionArgs) {
     })
   }
 
-  const [province, wards] = await Promise.all([
+  const [province, wards, wardBoundaries] = await Promise.all([
     getProvinceByCode(provinceCode, request.signal),
     listProvinceWards(provinceCode, request.signal),
+    getProvinceWardBoundaries(provinceCode, request.signal),
   ])
 
   const canonicalKey = areaRouteKey(province.code, province.name)
@@ -129,6 +131,7 @@ async function provinceLoader({ params, request }: LoaderFunctionArgs) {
   return {
     province,
     wards,
+    wardBoundaries,
     indicatorOverview,
     marketYears: availableYears.years,
     availableIndicators: availableIndicators.indicators,

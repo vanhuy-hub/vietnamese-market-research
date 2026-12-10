@@ -1,5 +1,5 @@
 {
-    "version": 1,
+    "version": 2,
     "rules": [
         {
             "indicator_code": "area",
@@ -134,6 +134,362 @@
                     "industrial_production_weights"
                 ]
             }
+        },
+        {
+            "indicator_code": "labor_force",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/lao-dong/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "employed_workers",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/lao-dong/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "informal_employment_rate",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/lao-dong/",
+            "unsupported_reason": "Thiếu số lao động phi chính thức và tổng số lao động có việc làm để cộng tử số, mẫu số trước khi tính lại tỷ lệ.",
+            "metadata": { "required_components": ["informal_workers", "employed_workers"] }
+        },
+        {
+            "indicator_code": "labor_productivity",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/lao-dong/",
+            "unsupported_reason": "Thiếu GRDP theo giá so sánh cùng kỳ để tính lại năng suất lao động cho địa giới sau sắp xếp.",
+            "metadata": { "required_components": ["real_grdp", "employed_workers"] }
+        },
+        {
+            "indicator_code": "operating_enterprises_with_business_results",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "female_enterprise_employees",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "enterprise_business_capital",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "enterprise_fixed_assets_and_long_term_investment",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "enterprise_net_revenue",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "enterprise_employee_total_income",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "enterprise_average_monthly_income",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "unsupported_reason": "Không được cộng hoặc lấy trung bình đơn giản thu nhập bình quân giữa các tỉnh; cần tổng thu nhập và lao động bình quân cùng phạm vi.",
+            "metadata": { "required_components": ["enterprise_employee_total_income", "average_enterprise_employees"] }
+        },
+        {
+            "indicator_code": "enterprise_pretax_profit",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "enterprise_profitability_rate",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "unsupported_reason": "Tỷ suất lợi nhuận phải được tính lại từ đúng tử số và mẫu số theo phương pháp nguồn, không lấy trung bình tỷ lệ tỉnh.",
+            "metadata": { "required_components": ["enterprise_pretax_profit", "profitability_denominator"] }
+        },
+        {
+            "indicator_code": "fixed_assets_per_enterprise_employee",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "unsupported_reason": "Thiếu đúng tổng tài sản cố định và số lao động bình quân dùng trong công thức nguồn để tính lại chỉ tiêu.",
+            "metadata": { "required_components": ["enterprise_fixed_assets", "average_enterprise_employees"] }
+        },
+        {
+            "indicator_code": "active_cooperatives",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "cooperative_employees",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "non_agricultural_household_establishments",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "non_agricultural_household_workers",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/doanh-nghiep/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "retail_and_service_revenue",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/thuong-mai-dich-vu/",
+            "metadata": { "formula": "sum(source_values)", "price_basis": "current_price" }
+        },
+        {
+            "indicator_code": "market_count",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/thuong-mai-dich-vu/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "supermarket_count",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/thuong-mai-dich-vu/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "shopping_center_count",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/thuong-mai-dich-vu/",
+            "metadata": { "formula": "sum(source_values)" }
+        },
+        {
+            "indicator_code": "grdp_growth_index",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "unsupported_reason": "Không được lấy trung bình đơn giản chỉ số phát triển GRDP của các tỉnh nguồn; cần GRDP theo giá so sánh của từng tỉnh để cộng trước rồi tính lại chỉ số.",
+            "metadata": { "required_components": ["grdp_constant_price_current_year", "grdp_constant_price_previous_year"] }
+        },
+        {
+            "indicator_code": "grdp_per_capita",
+            "method": "weighted_average",
+            "weight_indicator_code": "population",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": {
+                "formula": "sum(grdp_per_capita_i * population_i) / sum(population_i)",
+                "weight_unit": "người",
+                "required_components": ["grdp_per_capita", "population"]
+            }
+        },
+        {
+            "indicator_code": "economic_growth_score",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "unsupported_reason": "Score phải được tính lại trực tiếp trên từng boundary set từ các chỉ tiêu đầu vào cùng phạm vi, không gộp score của tỉnh nguồn.",
+            "metadata": { "computed_by": "build-market-scores" }
+        },
+        {
+            "indicator_code": "market_purchasing_power_score",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "unsupported_reason": "Score phải được tính lại trực tiếp trên từng boundary set từ các chỉ tiêu đầu vào cùng phạm vi, không gộp score của tỉnh nguồn.",
+            "metadata": { "computed_by": "build-market-scores" }
+        },
+        {
+            "indicator_code": "fdi_active_project_stock",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": { "formula": "sum(source_values)", "period_semantics": "stock_as_of" }
+        },
+        {
+            "indicator_code": "fdi_registered_capital_stock",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": { "formula": "sum(source_values)", "period_semantics": "stock_as_of" }
+        },
+        {
+            "indicator_code": "annual_fdi_project_count",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": { "formula": "sum(source_values)", "period_semantics": "annual_flow" }
+        },
+        {
+            "indicator_code": "annual_fdi_registered_capital",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": { "formula": "sum(source_values)", "period_semantics": "annual_flow" }
+        },
+        {
+            "indicator_code": "completed_housing_floor_area",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": { "formula": "sum(source_values)", "period_semantics": "annual_flow" }
+        },
+        {
+            "indicator_code": "self_built_housing_floor_area",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/",
+            "metadata": { "formula": "sum(source_values)", "period_semantics": "annual_flow" }
+        },
+        {
+            "indicator_code": "tourism_revenue",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lich/",
+            "metadata": {
+                "formula": "sum(source_values)",
+                "price_basis": "current_price",
+                "period_semantics": "annual_flow"
+            }
+        },
+        {
+            "indicator_code": "tourism_revenue_growth",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lich/",
+            "unsupported_reason": "Phải tính lại từ doanh thu du lịch đã gộp của năm hiện tại và năm trước; không được cộng hoặc lấy trung bình tỷ lệ tăng trưởng của các tỉnh nguồn.",
+            "metadata": {
+                "computed_by": "build-market-scores",
+                "required_components": ["tourism_revenue_current_year", "tourism_revenue_previous_year"]
+            }
+        },
+        {
+            "indicator_code": "tourism_revenue_per_capita",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lich/",
+            "unsupported_reason": "Phải tính lại từ doanh thu du lịch và dân số đã gộp trên cùng boundary set; không được cộng giá trị bình quân của các tỉnh nguồn.",
+            "metadata": {
+                "computed_by": "build-market-scores",
+                "required_components": ["tourism_revenue", "population"]
+            }
+        },
+        {
+            "indicator_code": "tourism_market_score",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/du-lich/",
+            "unsupported_reason": "Score phải được tính lại trực tiếp trên từng boundary set từ các chỉ tiêu đầu vào cùng phạm vi, không gộp score của tỉnh nguồn.",
+            "metadata": { "computed_by": "build-market-scores" }
+        },
+        {
+            "indicator_code": "freight_volume",
+            "method": "sum",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/van-tai/",
+            "metadata": {
+                "formula": "sum(source_values)",
+                "period_semantics": "annual_flow",
+                "normalized_unit": "tấn"
+            }
+        },
+        {
+            "indicator_code": "freight_volume_per_capita",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/van-tai/",
+            "unsupported_reason": "Phải tính lại từ khối lượng hàng hóa vận chuyển và dân số đã gộp trên cùng boundary set; không được cộng giá trị bình quân của các tỉnh nguồn.",
+            "metadata": {
+                "computed_by": "build-market-scores",
+                "required_components": ["freight_volume", "population"]
+            }
+        },
+        {
+            "indicator_code": "logistics_activity_score",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.nso.gov.vn/van-tai/",
+            "unsupported_reason": "Score phải được tính lại trực tiếp trên từng boundary set từ các chỉ tiêu đầu vào cùng phạm vi, không gộp score của tỉnh nguồn.",
+            "metadata": { "computed_by": "build-market-scores" }
+        },
+        {
+            "indicator_code": "annual_precipitation",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://www.chc.ucsb.edu/data/chirps",
+            "unsupported_reason": "Lượng mưa trung bình của tỉnh gộp cần trọng số diện tích raster; không được cộng hoặc lấy trung bình đơn giản các tỉnh nguồn.",
+            "metadata": { "required_components": ["precipitation_area_weighted_sum", "area"] }
+        },
+        {
+            "indicator_code": "soil_ph_h2o_0_5cm",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://soilgrids.org/",
+            "unsupported_reason": "Chỉ tiêu đất cần tính trung bình có trọng số diện tích raster trên geometry đích.",
+            "metadata": { "aggregation_method": "area_weighted_mean" }
+        },
+        {
+            "indicator_code": "soil_cec_0_5cm",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://soilgrids.org/",
+            "unsupported_reason": "Chỉ tiêu đất cần tính trung bình có trọng số diện tích raster trên geometry đích.",
+            "metadata": { "aggregation_method": "area_weighted_mean" }
+        },
+        {
+            "indicator_code": "soil_sand_0_5cm",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://soilgrids.org/",
+            "unsupported_reason": "Chỉ tiêu đất cần tính trung bình có trọng số diện tích raster trên geometry đích.",
+            "metadata": { "aggregation_method": "area_weighted_mean" }
+        },
+        {
+            "indicator_code": "soil_silt_0_5cm",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://soilgrids.org/",
+            "unsupported_reason": "Chỉ tiêu đất cần tính trung bình có trọng số diện tích raster trên geometry đích.",
+            "metadata": { "aggregation_method": "area_weighted_mean" }
+        },
+        {
+            "indicator_code": "soil_organic_carbon_0_5cm",
+            "method": "unsupported",
+            "multiplier": 1,
+            "methodology_url": "https://soilgrids.org/",
+            "unsupported_reason": "Chỉ tiêu đất cần tính trung bình có trọng số diện tích raster trên geometry đích.",
+            "metadata": { "aggregation_method": "area_weighted_mean" }
         }
     ]
 }

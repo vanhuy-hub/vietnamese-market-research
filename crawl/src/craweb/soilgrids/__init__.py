@@ -3,7 +3,7 @@ Mục đích:
     Cung cấp namespace cho pipeline SoilGrids tầng đất mặt 0–30 cm.
 
 Luồng xử lý:
-    Các module con phát hiện 18 raster, đọc GeoJSON 34 tỉnh, tính zonal mean,
+    Các module con phát hiện raster, đọc GeoJSON địa giới, tính zonal mean,
     quy đổi đơn vị và sinh Silver artifact.
 
 Logic lõi:

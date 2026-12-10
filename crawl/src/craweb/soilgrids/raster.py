@@ -1,10 +1,10 @@
 """
 Mục đích:
-    Cắt một raster SoilGrids về Việt Nam và tính mean cho từng tỉnh.
+    Cắt một raster SoilGrids về Việt Nam và tính mean cho từng địa giới.
 
 Luồng xử lý:
     Đọc CRS raster, chuyển polygon EPSG:4326 sang CRS đó, mask/crop raster, ghi
-    GeoTIFF Việt Nam và chạy exactextract cho 34 polygon.
+    GeoTIFF Việt Nam và chạy exactextract cho các polygon đã chọn.
 
 Logic lõi:
     SoilGrids 1000 m dùng lưới diện tích đồng đều; zonal mean được cân theo phần
@@ -43,11 +43,11 @@ class RasterMetadata:
     resolution_y: float
 
 
-def extract_province_means(
+def extract_area_means(
     source_path: Path,
     output_path: Path,
     boundaries: list[BoundaryFeature],
-) -> tuple[dict[str, float], RasterMetadata]:
+) -> tuple[dict[str, float | None], RasterMetadata]:
     try:
         import numpy as np
         import rasterio
@@ -102,17 +102,23 @@ def extract_province_means(
         strategy="feature-sequential",
         output="geojson",
     )
-    means: dict[str, float] = {}
+    means: dict[str, float | None] = {}
     for result in results:
         properties = result.get("properties", {})
         code = str(properties.get("geo_code", "")).strip()
-        value = _finite(properties.get("raw_mean"), f"mean for {code}")
+        if not code or code in means:
+            raise ValueError(f"invalid zonal result for area {code!r}")
+        raw_value = properties.get("raw_mean")
+        if _is_missing_zonal_value(raw_value):
+            means[code] = None
+            continue
+        value = _finite(raw_value, f"mean for {code}")
         count = _finite(properties.get("valid_pixel_equivalent"), f"count for {code}")
-        if not code or code in means or value < 0 or count <= 0:
-            raise ValueError(f"invalid zonal result for province {code!r}")
+        if value < 0 or count <= 0:
+            raise ValueError(f"invalid zonal result for area {code!r}")
         means[code] = value
     if len(means) != len(boundaries):
-        raise ValueError(f"zonal result has {len(means)} provinces; expected {len(boundaries)}")
+        raise ValueError(f"zonal result has {len(means)} areas; expected {len(boundaries)}")
 
     with rasterio.open(output_path) as output:
         metadata = RasterMetadata(
@@ -122,6 +128,10 @@ def extract_province_means(
     return means, metadata
 
 
+# Backward-compatible alias for existing callers of the province-only pipeline.
+extract_province_means = extract_area_means
+
+
 def _finite(value: object, label: str) -> float:
     if value is None:
         raise ValueError(f"{label} is missing")
@@ -129,3 +139,14 @@ def _finite(value: object, label: str) -> float:
     if not math.isfinite(number):
         raise ValueError(f"{label} is not finite")
     return number
+
+
+def _is_missing_zonal_value(value: object) -> bool:
+    """Treat exactextract's None/NaN result as missing soil coverage."""
+
+    if value is None:
+        return True
+    try:
+        return math.isnan(float(value))
+    except (TypeError, ValueError):
+        return False

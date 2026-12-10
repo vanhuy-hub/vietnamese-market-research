@@ -396,6 +396,38 @@ WHERE ward.admin_level = 3
 ORDER BY ward.name, ward.code;
 
 
+-- name: ListWardBoundariesByBoundarySetAndProvinceCode :many
+-- Trả geometry của toàn bộ xã/phường thuộc một tỉnh trong một request để
+-- frontend vẽ lớp hành chính có thể tương tác. Query tách khỏi danh sách nhẹ
+-- phía trên nhằm tránh làm tăng payload của WardList.
+SELECT
+    ward.id,
+    ward.code,
+    ward.name,
+
+    COALESCE(
+        ward.source_properties->>'fullName',
+        ward.name
+    )::text AS full_name,
+
+    ward.admin_type,
+    ST_AsGeoJSON(ward.geom)::text AS geometry_json
+
+FROM gis.admin_areas AS ward
+
+JOIN gis.admin_areas AS province
+    ON province.id = ward.parent_id
+   AND province.boundary_set_id = ward.boundary_set_id
+   AND province.admin_level = 1
+
+WHERE ward.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
+  AND ward.admin_level = 3
+  AND province.code = sqlc.arg(province_code)::text
+  AND ward.geom IS NOT NULL
+
+ORDER BY ward.name, ward.code;
+
+
 -- name: GetWardByBoundarySetProvinceAndCode :one
 SELECT
     ward.id,

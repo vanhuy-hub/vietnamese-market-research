@@ -1,0 +1,38 @@
+{
+  "version": 1,
+  "description": "Bốn bảng địa phương ưu tiên của nhóm Đầu tư và xây dựng.",
+  "targets": [
+    {
+      "database": "Đầu tư và xây dựng",
+      "table": "V04.14.px",
+      "title": "Đầu tư trực tiếp của nước ngoài được cấp giấy phép phân theo địa phương (Lũy kế các dự án còn hiệu lực đến ngày 31/12/2024)",
+      "reference_period": {
+        "mode": "fixed",
+        "year": 2024,
+        "kind": "stock_as_of",
+        "label": "31/12/2024"
+      }
+    },
+    {
+      "database": "Đầu tư và xây dựng",
+      "table": "V04.17.px",
+      "title": "Đầu tư trực tiếp của nước ngoài được cấp giấy phép năm 2024 phân theo địa phương",
+      "reference_period": {
+        "mode": "fixed",
+        "year": 2024,
+        "kind": "annual_flow",
+        "label": "2024"
+      }
+    },
+    {
+      "database": "Đầu tư và xây dựng",
+      "table": "V04.22.px",
+      "title": "Diện tích sàn xây dựng nhà ở hoàn thành trong năm phân theo địa phương"
+    },
+    {
+      "database": "Đầu tư và xây dựng",
+      "table": "V04.24.px",
+      "title": "Diện tích sàn xây dựng nhà tự xây, tự ở hoàn thành trong năm của hộ dân cư phân theo địa phương"
+    }
+  ]
+}
