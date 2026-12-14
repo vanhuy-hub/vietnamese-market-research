@@ -6,8 +6,11 @@ __pycache__/
 .mypy_cache/
 .ruff_cache/
 .env
-data/raw/
-data/silver/
+data/raw/*
+data/silver/*
+data/osm/*
+data/chirps/*
+data/soilgrids/*
 data/reports/
 dist/
 build/

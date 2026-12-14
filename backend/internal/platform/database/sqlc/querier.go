@@ -11,15 +11,29 @@ import (
 )
 
 type Querier interface {
+	GetProvinceReaderDocument(ctx context.Context, documentID string) (GetProvinceReaderDocumentRow, error)
+	ListProvinceReaderDocuments(ctx context.Context, arg ListProvinceReaderDocumentsParams) ([]ListProvinceReaderDocumentsRow, error)
+	ListProvinceReaderOutline(ctx context.Context, documentID string) ([]ListProvinceReaderOutlineRow, error)
+	ListProvinceReaderSection(ctx context.Context, arg ListProvinceReaderSectionParams) ([]ListProvinceReaderSectionRow, error)
+	AssistantOSMFeatureInArea(ctx context.Context, arg AssistantOSMFeatureInAreaParams) (bool, error)
 	ConvertGuestSession(ctx context.Context, arg ConvertGuestSessionParams) (GuestSession, error)
 	CountMarketRankings(ctx context.Context, arg CountMarketRankingsParams) (int64, error)
 	CreateGuestSession(ctx context.Context, arg CreateGuestSessionParams) (GuestSession, error)
+	CreateOwnedChatConversation(ctx context.Context, userID pgtype.UUID) (CreateOwnedChatConversationRow, error)
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) (RefreshSession, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteExpiredGuestSessions(ctx context.Context) (int64, error)
 	DeleteOldRefreshSessions(ctx context.Context) (int64, error)
 	GetActiveGuestSessionByTokenHash(ctx context.Context, tokenHash []byte) (GuestSession, error)
 	GetAdminAreaByID(ctx context.Context, arg GetAdminAreaByIDParams) (GetAdminAreaByIDRow, error)
+	GetAssistantAdjacentAreaRank(ctx context.Context, arg GetAssistantAdjacentAreaRankParams) (GetAssistantAdjacentAreaRankRow, error)
+	GetAssistantLocalityAdminFields(ctx context.Context, arg GetAssistantLocalityAdminFieldsParams) (GetAssistantLocalityAdminFieldsRow, error)
+	GetAssistantLocalityBoundary(ctx context.Context, arg GetAssistantLocalityBoundaryParams) (GetAssistantLocalityBoundaryRow, error)
+	GetAssistantLocalityChildCounts(ctx context.Context, arg GetAssistantLocalityChildCountsParams) (GetAssistantLocalityChildCountsRow, error)
+	GetAssistantOSMDistance(ctx context.Context, arg GetAssistantOSMDistanceParams) (GetAssistantOSMDistanceRow, error)
+	GetAssistantOSMGeometry(ctx context.Context, arg GetAssistantOSMGeometryParams) (GetAssistantOSMGeometryRow, error)
+	GetCompletedChatTurn(ctx context.Context, arg GetCompletedChatTurnParams) (GetCompletedChatTurnRow, error)
+	GetGeographyBoundaryCoverage(ctx context.Context, arg GetGeographyBoundaryCoverageParams) (GetGeographyBoundaryCoverageRow, error)
 	// ============================================================
 	// Geography directory APIs
 	//
@@ -52,16 +66,37 @@ type Querier interface {
 	// ============================================================
 	GetMarketIndicatorByCode(ctx context.Context, indicatorCode string) (GetMarketIndicatorByCodeRow, error)
 	GetOSMAdminArea(ctx context.Context, arg GetOSMAdminAreaParams) (GetOSMAdminAreaRow, error)
+	GetOSMArchiveSnapshot(ctx context.Context, snapshotID int64) (GetOSMArchiveSnapshotRow, error)
+	GetOSMCurrentBoundaryProjection(ctx context.Context, boundarySetID int64) (GetOSMCurrentBoundaryProjectionRow, error)
 	GetOSMFeatureByID(ctx context.Context, featureID int64) (GetOSMFeatureByIDRow, error)
 	GetOSMSummaryByArea(ctx context.Context, arg GetOSMSummaryByAreaParams) ([]GetOSMSummaryByAreaRow, error)
+	GetOwnedChatConversation(ctx context.Context, arg GetOwnedChatConversationParams) (GetOwnedChatConversationRow, error)
+	GetOwnedChatState(ctx context.Context, arg GetOwnedChatStateParams) (GetOwnedChatStateRow, error)
+	GetOwnedChatUserTurn(ctx context.Context, arg GetOwnedChatUserTurnParams) (GetOwnedChatUserTurnRow, error)
+	GetProvinceBoundaryMap(ctx context.Context, boundarySetID int64) (string, error)
 	GetProvinceByBoundarySetAndCode(ctx context.Context, arg GetProvinceByBoundarySetAndCodeParams) (GetProvinceByBoundarySetAndCodeRow, error)
 	GetRefreshSessionByTokenHashForUpdate(ctx context.Context, tokenHash []byte) (RefreshSession, error)
+	GetTemporalBoundaryCode(ctx context.Context, boundarySetID int64) (string, error)
 	GetUserByEmail(ctx context.Context, email string) (User, error)
 	GetUserByID(ctx context.Context, userID pgtype.UUID) (GetUserByIDRow, error)
 	GetUserByIDForAuth(ctx context.Context, userID pgtype.UUID) (User, error)
 	GetUserByRegistrationID(ctx context.Context, registrationID pgtype.UUID) (User, error)
 	GetWardByBoundarySetProvinceAndCode(ctx context.Context, arg GetWardByBoundarySetProvinceAndCodeParams) (GetWardByBoundarySetProvinceAndCodeRow, error)
+	HistoricalOSMAreaHasPolygon(ctx context.Context, arg HistoricalOSMAreaHasPolygonParams) (bool, error)
+	InsertChatAssistantTurn(ctx context.Context, arg InsertChatAssistantTurnParams) (int64, error)
+	InsertChatUserTurn(ctx context.Context, arg InsertChatUserTurnParams) (int64, error)
+	InsertLegalDocumentNameAliases(ctx context.Context, arg InsertLegalDocumentNameAliasesParams) (int64, error)
 	ListAreaIndicatorValues(ctx context.Context, arg ListAreaIndicatorValuesParams) ([]ListAreaIndicatorValuesRow, error)
+	ListAssistantIndicatorAliases(ctx context.Context) ([]ListAssistantIndicatorAliasesRow, error)
+	ListAssistantIndicatorCoverage(ctx context.Context, arg ListAssistantIndicatorCoverageParams) ([]ListAssistantIndicatorCoverageRow, error)
+	ListAssistantIndicatorYears(ctx context.Context, arg ListAssistantIndicatorYearsParams) ([]ListAssistantIndicatorYearsRow, error)
+	ListAssistantProvinceCrosswalk(ctx context.Context) ([]ListAssistantProvinceCrosswalkRow, error)
+	ListAssistantLocalityCrosswalk(ctx context.Context, areaID int64) ([]ListAssistantLocalityCrosswalkRow, error)
+	ListAssistantLocalityNeighbors(ctx context.Context, arg ListAssistantLocalityNeighborsParams) ([]ListAssistantLocalityNeighborsRow, error)
+	ListAssistantNearbyOSM(ctx context.Context, arg ListAssistantNearbyOSMParams) ([]ListAssistantNearbyOSMRow, error)
+	ListAssistantOSMFeatureWards(ctx context.Context, arg ListAssistantOSMFeatureWardsParams) ([]ListAssistantOSMFeatureWardsRow, error)
+	ListAssistantOSMFeaturesByArea(ctx context.Context, arg ListAssistantOSMFeaturesByAreaParams) ([]ListAssistantOSMFeaturesByAreaRow, error)
+	ListAssistantOSMSpatialRank(ctx context.Context, arg ListAssistantOSMSpatialRankParams) ([]ListAssistantOSMSpatialRankRow, error)
 	// ============================================================
 	// KPI 4: Indicators that have usable data in an area
 	// ============================================================
@@ -71,6 +106,7 @@ type Querier interface {
 	// ============================================================
 	ListAvailableMarketYears(ctx context.Context, areaID int64) ([]int16, error)
 	ListBoundarySets(ctx context.Context) ([]ListBoundarySetsRow, error)
+	ListChatConversations(ctx context.Context, arg ListChatConversationsParams) ([]ListChatConversationsRow, error)
 	// ============================================================
 	// API 10: Relative highlights for one province in its boundary
 	// ============================================================
@@ -95,15 +131,24 @@ type Querier interface {
 	// API 7: Stable province ranking over the same selected facts
 	// ============================================================
 	ListMarketRankings(ctx context.Context, arg ListMarketRankingsParams) ([]ListMarketRankingsRow, error)
+	ListOSMArchiveFeaturesInArea(ctx context.Context, arg ListOSMArchiveFeaturesInAreaParams) ([]ListOSMArchiveFeaturesInAreaRow, error)
+	ListOSMArchiveSnapshots(ctx context.Context, resultLimit int32) ([]ListOSMArchiveSnapshotsRow, error)
 	ListOSMFeatures(ctx context.Context, arg ListOSMFeaturesParams) ([]ListOSMFeaturesRow, error)
+	ListOwnedChatMessages(ctx context.Context, arg ListOwnedChatMessagesParams) ([]ListOwnedChatMessagesRow, error)
 	ListProvincesByBoundarySet(ctx context.Context, boundarySetID int64) ([]ListProvincesByBoundarySetRow, error)
+	ListReadyLegalDocumentsForAliasBackfill(ctx context.Context) ([]ListReadyLegalDocumentsForAliasBackfillRow, error)
+	ListRecentOwnedChatQuestions(ctx context.Context, arg ListRecentOwnedChatQuestionsParams) ([]string, error)
 	// Trả geometry của toàn bộ xã/phường thuộc một tỉnh trong một request để
 	// frontend vẽ lớp hành chính có thể tương tác. Query tách khỏi danh sách nhẹ
 	// phía trên nhằm tránh làm tăng payload của WardList.
 	ListWardBoundariesByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardBoundariesByBoundarySetAndProvinceCodeParams) ([]ListWardBoundariesByBoundarySetAndProvinceCodeRow, error)
 	ListWardsByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardsByBoundarySetAndProvinceCodeParams) ([]ListWardsByBoundarySetAndProvinceCodeRow, error)
+	LockOwnedChatConversation(ctx context.Context, arg LockOwnedChatConversationParams) (pgtype.UUID, error)
 	MarkRefreshSessionRotated(ctx context.Context, arg MarkRefreshSessionRotatedParams) (RefreshSession, error)
+	MatchAssistantWards(ctx context.Context, arg MatchAssistantWardsParams) ([]MatchAssistantWardsRow, error)
 	ProvinceExistsInBoundarySet(ctx context.Context, arg ProvinceExistsInBoundarySetParams) (bool, error)
+	// This query reads one already-resolved document, never compares applicability.
+	ReadLegalDocumentSource(ctx context.Context, arg ReadLegalDocumentSourceParams) ([]ReadLegalDocumentSourceRow, error)
 	// ============================================================
 	// Boundary set selection APIs
 	//
@@ -111,11 +156,18 @@ type Querier interface {
 	// có nghĩa là dùng boundary set mặc định đang active.
 	// ============================================================
 	ResolveBoundarySet(ctx context.Context, boundaryCode string) (ResolveBoundarySetRow, error)
+	ResolveOSMArchiveSnapshot(ctx context.Context, dataAsOf pgtype.Date) (ResolveOSMArchiveSnapshotRow, error)
 	ResolveOSMBoundarySet(ctx context.Context, boundaryCode string) (int64, error)
 	RevokeGuestSession(ctx context.Context, sessionID pgtype.UUID) (int64, error)
 	RevokeRefreshSessionFamily(ctx context.Context, arg RevokeRefreshSessionFamilyParams) (int64, error)
+	SaveChatConversationState(ctx context.Context, arg SaveChatConversationStateParams) error
 	ScreenMarketAreas(ctx context.Context, arg ScreenMarketAreasParams) ([]ScreenMarketAreasRow, error)
 	SearchAdminAreas(ctx context.Context, arg SearchAdminAreasParams) ([]SearchAdminAreasRow, error)
+	SearchAssistantLegalDocuments(ctx context.Context, arg SearchAssistantLegalDocumentsParams) ([]SearchAssistantLegalDocumentsRow, error)
+	SearchAssistantNamedOSM(ctx context.Context, arg SearchAssistantNamedOSMParams) ([]SearchAssistantNamedOSMRow, error)
+	// Navigation within a single selected source. Ranks are not applicability.
+	SearchLegalDocumentSourceTopic(ctx context.Context, arg SearchLegalDocumentSourceTopicParams) ([]SearchLegalDocumentSourceTopicRow, error)
+	TouchChatConversation(ctx context.Context, conversationID pgtype.UUID) error
 	TouchGuestSession(ctx context.Context, arg TouchGuestSessionParams) (GuestSession, error)
 	UpdateUserLastLogin(ctx context.Context, userID pgtype.UUID) (User, error)
 	UserExistsByEmail(ctx context.Context, email string) (bool, error)

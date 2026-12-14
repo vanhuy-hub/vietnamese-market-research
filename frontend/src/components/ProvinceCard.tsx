@@ -15,6 +15,7 @@ import {
 } from '../data/provinceImages'
 import type { ProvinceSummary } from '../types/geography'
 import { provincePath } from '../utils/geographyPath'
+import { useTemporalLink } from '../utils/temporalSelection'
 
 interface ProvinceCardProps {
   province: ProvinceSummary
@@ -26,11 +27,13 @@ const numberFormatter = new Intl.NumberFormat('vi-VN', {
 
 export function ProvinceCard({ province }: ProvinceCardProps) {
   const visual = provinceVisual(province.name)
+  const temporalLink = useTemporalLink()
+  const townshipCount = province.township_count ?? 0
 
   return (
     <Link
       className="province-card"
-      to={provincePath(province.code, province.name)}
+      to={temporalLink(provincePath(province.code, province.name))}
     >
       <div className="province-card-image">
         <img
@@ -65,17 +68,20 @@ export function ProvinceCard({ province }: ProvinceCardProps) {
           </div>
           <div>
             <dt>Đơn vị cấp xã</dt>
-            <dd>{numberFormatter.format(province.total_children)}</dd>
+            <dd>{province.total_children > 0 ? numberFormatter.format(province.total_children) : 'Chưa có dữ liệu'}</dd>
           </div>
         </dl>
 
-        <div className="province-card-breakdown">
-          <span>{province.commune_count} xã</span>
-          <span>{province.ward_count} phường</span>
-          {province.special_zone_count > 0 && (
-            <span>{province.special_zone_count} đặc khu</span>
-          )}
-        </div>
+        {province.total_children > 0 && (
+          <div className="province-card-breakdown">
+            <span>{numberFormatter.format(province.commune_count)} xã</span>
+            <span>{numberFormatter.format(province.ward_count)} phường</span>
+            {townshipCount > 0 && <span>{numberFormatter.format(townshipCount)} thị trấn</span>}
+            {province.special_zone_count > 0 && (
+              <span>{numberFormatter.format(province.special_zone_count)} đặc khu</span>
+            )}
+          </div>
+        )}
       </div>
     </Link>
   )

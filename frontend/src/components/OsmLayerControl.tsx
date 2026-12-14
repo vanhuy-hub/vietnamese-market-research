@@ -81,7 +81,7 @@ export function OsmLayerControl({
             </div>
             <div className="osm-layer-options">
               {groupLayers.map((layer) => {
-                const unavailable = zoom < layer.minimum_zoom
+                const unavailable = Math.round(zoom) < layer.minimum_zoom
                 return (
                   <label key={layer.code} className={unavailable ? 'is-unavailable' : ''}>
                     <input
@@ -94,7 +94,7 @@ export function OsmLayerControl({
                     <small>
                       {unavailable
                         ? `z${layer.minimum_zoom}+`
-                        : formatMetric(layer, summaryByType.get(layer.code))}
+                        : summary ? formatMetric(layer, summaryByType.get(layer.code)) : 'Theo vùng xem'}
                     </small>
                   </label>
                 )

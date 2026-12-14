@@ -79,3 +79,18 @@ export function getOSMSummary(
   url.searchParams.set('boundary_code', boundaryCode)
   return getData<OSMSummary>(url, signal)
 }
+
+export interface ArchivedOSMSnapshot {
+  id: number
+  observed_at: string
+  source_name: string
+}
+
+export function listArchivedOSMSnapshots(
+  boundaryCode: string,
+  signal?: AbortSignal,
+): Promise<ArchivedOSMSnapshot[]> {
+  const url = new URL(API_BASE_URL + '/api/v1/geography/osm-snapshots')
+  if (boundaryCode) url.searchParams.set('boundary_code', boundaryCode)
+  return getData<ArchivedOSMSnapshot[]>(url, signal)
+}

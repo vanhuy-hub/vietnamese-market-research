@@ -60,10 +60,10 @@ type DryRunReport struct {
 // Nếu Snapshot để trống và có nhiều snapshot của cùng một bảng,
 // importer chọn snapshot mới nhất theo source_snapshot.
 type ImportOptions struct {
-	DataDir  string
-	Database string
-	Table    string
-	Snapshot string
+	DataDir       string
+	Database      string
+	Table         string
+	Snapshot      string
 }
 
 // ImportResult mô tả kết quả import một dataset.

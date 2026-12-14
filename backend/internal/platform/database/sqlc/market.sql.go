@@ -24,9 +24,10 @@ WITH ranked_candidates AS (
     JOIN gis.admin_areas AS area
         ON area.id = candidate.admin_area_id
        AND area.boundary_set_id = $1::bigint
-       AND area.admin_level = 1
-    WHERE candidate.indicator_id = $2::bigint
-      AND candidate.period_year = $3::smallint
+       AND area.admin_level = COALESCE(NULLIF($2::smallint, 0), 1)
+       AND ($3::bigint = 0 OR area.parent_id = $3::bigint)
+    WHERE candidate.indicator_id = $4::bigint
+      AND candidate.period_year = $5::smallint
       AND candidate.extra_dimensions = '{}'::jsonb
 )
 SELECT COUNT(*)::bigint
@@ -35,13 +36,21 @@ WHERE snapshot_rank = 1
 `
 
 type CountMarketRankingsParams struct {
-	BoundarySetID int64
-	IndicatorID   int64
-	PeriodYear    int16
+	BoundarySetID    int64
+	TargetAdminLevel int16
+	ParentAreaID     int64
+	IndicatorID      int64
+	PeriodYear       int16
 }
 
 func (q *Queries) CountMarketRankings(ctx context.Context, arg CountMarketRankingsParams) (int64, error) {
-	row := q.db.QueryRow(ctx, countMarketRankings, arg.BoundarySetID, arg.IndicatorID, arg.PeriodYear)
+	row := q.db.QueryRow(ctx, countMarketRankings,
+		arg.BoundarySetID,
+		arg.TargetAdminLevel,
+		arg.ParentAreaID,
+		arg.IndicatorID,
+		arg.PeriodYear,
+	)
 	var column_1 int64
 	err := row.Scan(&column_1)
 	return column_1, err
@@ -1288,10 +1297,11 @@ WITH ranked_candidates AS (
     FROM gold.market_indicator_candidates AS candidate
     JOIN gis.admin_areas AS area
         ON area.id = candidate.admin_area_id
-       AND area.boundary_set_id = $4::bigint
-       AND area.admin_level = 1
-    WHERE candidate.indicator_id = $5::bigint
-      AND candidate.period_year = $6::smallint
+       AND area.boundary_set_id = $5::bigint
+       AND area.admin_level = COALESCE(NULLIF($6::smallint, 0), 1)
+       AND ($7::bigint = 0 OR area.parent_id = $7::bigint)
+    WHERE candidate.indicator_id = $8::bigint
+      AND candidate.period_year = $9::smallint
       AND candidate.extra_dimensions = '{}'::jsonb
 ),
 selected_facts AS (
@@ -1323,10 +1333,10 @@ ranked_areas AS (
         RANK() OVER (
             ORDER BY
                 CASE
-                    WHEN $1::boolean THEN fact.value
+                    WHEN $2::boolean THEN fact.value
                 END DESC,
                 CASE
-                    WHEN NOT $1::boolean THEN fact.value
+                    WHEN NOT $2::boolean THEN fact.value
                 END ASC
         )::bigint AS rank
     FROM selected_facts AS fact
@@ -1353,25 +1363,30 @@ SELECT
     source_area_count,
     expected_source_area_count
 FROM ranked_areas
+WHERE ($1::bigint = 0 OR area_id = $1::bigint)
+  AND (SELECT count(DISTINCT unit) FROM selected_facts) = 1
 ORDER BY
     CASE
-        WHEN $1::boolean THEN value
+        WHEN $2::boolean THEN value
     END DESC,
     CASE
-        WHEN NOT $1::boolean THEN value
+        WHEN NOT $2::boolean THEN value
     END ASC,
     area_code ASC
-LIMIT $3::integer
-OFFSET $2::integer
+LIMIT $4::integer
+OFFSET $3::integer
 `
 
 type ListMarketRankingsParams struct {
-	SortDesc      bool
-	ResultOffset  int32
-	ResultLimit   int32
-	BoundarySetID int64
-	IndicatorID   int64
-	PeriodYear    int16
+	TargetAreaID     int64
+	SortDesc         bool
+	ResultOffset     int32
+	ResultLimit      int32
+	BoundarySetID    int64
+	TargetAdminLevel int16
+	ParentAreaID     int64
+	IndicatorID      int64
+	PeriodYear       int16
 }
 
 type ListMarketRankingsRow struct {
@@ -1400,10 +1415,13 @@ type ListMarketRankingsRow struct {
 // ============================================================
 func (q *Queries) ListMarketRankings(ctx context.Context, arg ListMarketRankingsParams) ([]ListMarketRankingsRow, error) {
 	rows, err := q.db.Query(ctx, listMarketRankings,
+		arg.TargetAreaID,
 		arg.SortDesc,
 		arg.ResultOffset,
 		arg.ResultLimit,
 		arg.BoundarySetID,
+		arg.TargetAdminLevel,
+		arg.ParentAreaID,
 		arg.IndicatorID,
 		arg.PeriodYear,
 	)
@@ -1483,10 +1501,11 @@ ranked_candidates AS (
     JOIN gis.admin_areas AS area
         ON area.id = candidate.admin_area_id
        AND area.boundary_set_id = $3::bigint
-       AND area.admin_level = 1
+       AND area.admin_level = COALESCE(NULLIF($4::smallint, 0), 1)
+       AND ($5::bigint = 0 OR area.parent_id = $5::bigint)
     JOIN requested_indicators AS requested_indicator
         ON requested_indicator.id = candidate.indicator_id
-    WHERE candidate.period_year = $4::smallint
+    WHERE candidate.period_year = $6::smallint
       AND candidate.extra_dimensions = '{}'::jsonb
 ),
 latest_candidates AS (
@@ -1511,10 +1530,12 @@ matched_areas AS (
         ON fact.admin_area_id = area.id
        AND fact.indicator_id = criterion_indicator.id
     WHERE area.boundary_set_id = $3::bigint
-      AND area.admin_level = 1
+      AND area.admin_level = COALESCE(NULLIF($4::smallint, 0), 1)
+       AND ($5::bigint = 0 OR area.parent_id = $5::bigint)
     GROUP BY area.id, area.code, area.name, area.source_properties
     HAVING BOOL_AND(
         fact.id IS NOT NULL
+        AND (SELECT count(DISTINCT c.unit) FROM latest_candidates c WHERE c.indicator_id = criterion_indicator.id) = 1
         AND CASE criterion.operator
             WHEN 'gte' THEN fact.value >= criterion.threshold
             WHEN 'lte' THEN fact.value <= criterion.threshold
@@ -1588,11 +1609,11 @@ paged_areas AS (
         ROW_NUMBER() OVER (
             ORDER BY
                 CASE
-                    WHEN $5::boolean
+                    WHEN $7::boolean
                         THEN sort_value
                 END DESC,
                 CASE
-                    WHEN NOT $5::boolean
+                    WHEN NOT $7::boolean
                         THEN sort_value
                 END ASC,
                 area_code ASC
@@ -1600,14 +1621,14 @@ paged_areas AS (
     FROM eligible_areas
     ORDER BY
         CASE
-            WHEN $5::boolean THEN sort_value
+            WHEN $7::boolean THEN sort_value
         END DESC,
         CASE
-            WHEN NOT $5::boolean THEN sort_value
+            WHEN NOT $7::boolean THEN sort_value
         END ASC,
         area_code ASC
-    LIMIT $7::integer
-    OFFSET $6::integer
+    LIMIT $9::integer
+    OFFSET $8::integer
 )
 SELECT
     screening_summary.total_count,
@@ -1643,6 +1664,8 @@ type ScreenMarketAreasParams struct {
 	Criteria          []byte
 	SortIndicatorCode string
 	BoundarySetID     int64
+	TargetAdminLevel  int16
+	ParentAreaID      int64
 	PeriodYear        int16
 	SortDesc          bool
 	ResultOffset      int32
@@ -1677,6 +1700,8 @@ func (q *Queries) ScreenMarketAreas(ctx context.Context, arg ScreenMarketAreasPa
 		arg.Criteria,
 		arg.SortIndicatorCode,
 		arg.BoundarySetID,
+		arg.TargetAdminLevel,
+		arg.ParentAreaID,
 		arg.PeriodYear,
 		arg.SortDesc,
 		arg.ResultOffset,

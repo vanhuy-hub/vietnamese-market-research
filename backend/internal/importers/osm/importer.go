@@ -22,6 +22,7 @@ type Options struct {
 	PBFPath         string
 	BoundarySetCode string
 	SourceSnapshot  string
+	SnapshotDate string
 	AdminLevels     []int16
 }
 
@@ -60,6 +61,7 @@ type Report struct {
 	Skipped          bool
 	RebuiltLinks     bool
 	ProcessorVersion string
+	ArchiveSnapshotID int64
 }
 
 type LinkCounts struct {
@@ -73,6 +75,7 @@ func (counts LinkCounts) Total() int64 {
 
 // ValidateInput kiểm tra file PBF và trả snapshot/checksum dùng cho idempotency.
 func ValidateInput(options Options) (string, string, error) {
+	if _,err:=parseSnapshotDate(options.SnapshotDate);err!=nil{return "","",err}
 	path := strings.TrimSpace(options.PBFPath)
 	if path == "" {
 		return "", "", errors.New("PBF path is required")
@@ -157,7 +160,7 @@ func InspectStaging(ctx context.Context, pool *pgxpool.Pool) (StagingCounts, err
 	return counts, nil
 }
 
-// Import hợp nhất staging, vô hiệu hóa feature cũ và xây lại liên kết 34 tỉnh.
+// Import hợp nhất staging, làm mới các phép giao với địa giới đã liên kết và lưu bản chụp nếu biết ngày nguồn.
 func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, error) {
 	snapshot, checksum, err := ValidateInput(options)
 	if err != nil {
@@ -172,6 +175,9 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		return Report{}, fmt.Errorf("begin OSM import: %w", err)
 	}
 	defer tx.Rollback(context.Background())
+	if err := lockWriter(ctx, tx); err != nil { return Report{}, err }
+	snapshotDate,err:=parseSnapshotDate(options.SnapshotDate)
+	if err!=nil{return Report{},err}
 
 	sourceID, err := upsertSource(ctx, tx)
 	if err != nil {
@@ -215,23 +221,42 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		if status != "completed" {
 			return Report{}, fmt.Errorf("existing OSM run has status %q", status)
 		}
-		return Report{
+		report:=Report{
 			ImportRunID: runID, SourceSnapshot: snapshot,
 			SourceSHA256: checksum, StagedFeatures: staging.Total(),
 			ActiveFeatures: active, FeatureAreaLinks: links, Skipped: true,
 			ProcessorVersion: ProcessorVersion,
-		}, nil
+		}
+		if !snapshotDate.IsZero() {
+			archive,err:=archiveSnapshot(ctx,tx,sourceID,0,snapshotDate,snapshot,checksum)
+			if err!=nil{return Report{},err}
+			report.ArchiveSnapshotID=archive.SnapshotID
+			if err:=tx.Commit(ctx);err!=nil{return Report{},fmt.Errorf("commit OSM archive for completed input: %w",err)}
+		}
+		return report,nil
 	}
 
+	if err:=validateCurrentSnapshotAge(ctx,tx,snapshotDate);err!=nil{return Report{},err}
+	otherProjections,err:=previousBoundaryProjections(ctx,tx,boundarySetID)
+	if err!=nil{return Report{},err}
 	if err := deactivateMissing(ctx, tx); err != nil {
 		return Report{}, err
 	}
 	if err := upsertFeatures(ctx, tx, runID, snapshot); err != nil {
 		return Report{}, err
 	}
-	links, err := rebuildAreaLinks(ctx, tx, boundarySetID, levels)
+	var archiveID int64
+	if !snapshotDate.IsZero(){
+		archive,err:=archiveSnapshot(ctx,tx,sourceID,runID,snapshotDate,snapshot,checksum)
+		if err!=nil{return Report{},err}
+		archiveID=archive.SnapshotID
+	}
+	links, err := rebuildProjection(ctx, tx, runID, boundarySetID, levels)
 	if err != nil {
 		return Report{}, err
+	}
+	for _,p:=range otherProjections {
+		if _,err:=rebuildProjection(ctx,tx,runID,p.boundarySetID,p.levels);err!=nil{return Report{},err}
 	}
 	var active int64
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM gis.osm_features WHERE is_active`).Scan(&active); err != nil {
@@ -256,7 +281,7 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		ImportRunID: runID, SourceSnapshot: snapshot, SourceSHA256: checksum,
 		StagedFeatures: staging.Total(), ActiveFeatures: active,
 		FeatureAreaLinks: links.Total(), ProvinceLinks: links.Province,
-		WardLinks: links.Ward, ProcessorVersion: ProcessorVersion,
+		WardLinks: links.Ward, ProcessorVersion: ProcessorVersion, ArchiveSnapshotID:archiveID,
 	}, nil
 }
 
@@ -277,6 +302,7 @@ func RebuildLinks(
 		return Report{}, fmt.Errorf("begin OSM link rebuild: %w", err)
 	}
 	defer tx.Rollback(context.Background())
+	if err:=lockWriter(ctx,tx);err!=nil{return Report{},err}
 
 	boundarySetID, areaCounts, err := resolveBoundarySet(ctx, tx, boundarySetCode)
 	if err != nil {
@@ -291,46 +317,12 @@ func RebuildLinks(
 		}
 	}
 
-	var report Report
-	err = tx.QueryRow(ctx, `
-		SELECT id, source_snapshot, source_sha256,
-		       COALESCE(staged_feature_count, 0),
-		       COALESCE(active_feature_count, 0)
-		FROM gis.osm_import_runs
-		WHERE boundary_set_id=$1 AND status='completed'
-		ORDER BY completed_at DESC NULLS LAST, id DESC
-		LIMIT 1
-	`, boundarySetID).Scan(
-		&report.ImportRunID,
-		&report.SourceSnapshot,
-		&report.SourceSHA256,
-		&report.StagedFeatures,
-		&report.ActiveFeatures,
-	)
-	if errors.Is(err, pgx.ErrNoRows) {
-		return Report{}, errors.New("no completed OSM import run for boundary set")
-	}
-	if err != nil {
-		return Report{}, fmt.Errorf("load latest OSM import run: %w", err)
-	}
+	report,err:=currentCompletedRun(ctx,tx)
+	if err!=nil{return Report{},err}
 
-	links, err := rebuildAreaLinks(ctx, tx, boundarySetID, levels)
+	links, err := rebuildProjection(ctx, tx, report.ImportRunID, boundarySetID, levels)
 	if err != nil {
 		return Report{}, err
-	}
-	metadata, _ := json.Marshal(map[string]any{
-		"linked_admin_levels": levels,
-		"province_links":      links.Province,
-		"ward_links":          links.Ward,
-	})
-	_, err = tx.Exec(ctx, `
-		UPDATE gis.osm_import_runs
-		SET feature_area_link_count=$2,
-		    metadata=metadata || $3::jsonb
-		WHERE id=$1
-	`, report.ImportRunID, links.Total(), string(metadata))
-	if err != nil {
-		return Report{}, fmt.Errorf("record OSM link rebuild: %w", err)
 	}
 	if err := tx.Commit(ctx); err != nil {
 		return Report{}, fmt.Errorf("commit OSM link rebuild: %w", err)
@@ -559,6 +551,22 @@ func rebuildAreaLinks(
 
 	if wantWard {
 		wardCommand, err := tx.Exec(ctx, `
+			WITH RECURSIVE ancestors AS (
+			    SELECT ward.id AS ward_id, parent.id AS ancestor_id, parent.parent_id, parent.admin_level
+			    FROM gis.admin_areas ward
+			    JOIN gis.admin_areas parent
+			      ON parent.id=ward.parent_id AND parent.boundary_set_id=ward.boundary_set_id
+			     AND parent.admin_level<ward.admin_level
+			    WHERE ward.boundary_set_id=$1 AND ward.admin_level=3 AND ward.geom IS NOT NULL
+			    UNION ALL
+			    SELECT child.ward_id, parent.id, parent.parent_id, parent.admin_level
+			    FROM ancestors child
+			    JOIN gis.admin_areas parent ON parent.id=child.parent_id AND parent.boundary_set_id=$1
+			     AND parent.admin_level<child.admin_level
+			    WHERE child.admin_level>1
+			), ward_provinces AS (
+			    SELECT ward_id, ancestor_id AS province_id FROM ancestors WHERE admin_level=1
+			)
 			INSERT INTO gis.osm_feature_admin_areas(
 				feature_id,admin_area_id,boundary_set_id,
 				intersection_length_km,intersection_area_km2
@@ -583,8 +591,9 @@ func rebuildAreaLinks(
 			JOIN gis.osm_features AS feature
 			  ON feature.id=province_link.feature_id
 			 AND feature.is_active
+			JOIN ward_provinces relation ON relation.province_id=province.id
 			JOIN gis.admin_areas AS ward
-			  ON ward.parent_id=province.id
+			  ON ward.id=relation.ward_id
 			 AND ward.boundary_set_id=province.boundary_set_id
 			 AND ward.admin_level=3
 			 AND ward.geom IS NOT NULL

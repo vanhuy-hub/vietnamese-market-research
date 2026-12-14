@@ -478,6 +478,8 @@ func (repository *MarketRepository) ListRankings(
 	total, err := repository.querier.CountMarketRankings(
 		ctx,
 		dbgen.CountMarketRankingsParams{
+			TargetAdminLevel: filter.AdminLevel,
+			ParentAreaID: filter.ParentAreaID,
 			BoundarySetID: filter.BoundarySetID,
 			IndicatorID:   filter.IndicatorID,
 			PeriodYear:    filter.Year,
@@ -494,6 +496,9 @@ func (repository *MarketRepository) ListRankings(
 	rows, err := repository.querier.ListMarketRankings(
 		ctx,
 		dbgen.ListMarketRankingsParams{
+			TargetAdminLevel: filter.AdminLevel,
+			ParentAreaID: filter.ParentAreaID,
+			TargetAreaID: filter.TargetAreaID,
 			SortDesc:      filter.Descending,
 			ResultOffset:  filter.Offset,
 			ResultLimit:   filter.Limit,
@@ -618,6 +623,8 @@ func (repository *MarketRepository) ScreenAreas(
 	rows, err := repository.querier.ScreenMarketAreas(
 		ctx,
 		dbgen.ScreenMarketAreasParams{
+			TargetAdminLevel: filter.AdminLevel,
+			ParentAreaID: filter.ParentAreaID,
 			Criteria:          criteriaJSON,
 			SortIndicatorCode: filter.Sort.Indicator.Code,
 			BoundarySetID:     filter.BoundarySetID,

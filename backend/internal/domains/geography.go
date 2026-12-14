@@ -101,6 +101,7 @@ type ProvinceSummary struct {
 
 	CommuneCount     int64
 	WardCount        int64
+	TownshipCount    int64
 	SpecialZoneCount int64
 	TotalChildren    int64
 }

@@ -35,6 +35,15 @@ func (router *GeographyRouter) Register(
 		router.handler.GetGeographySummary,
 	)
 
+	apiV1.GET(
+		"/geography/province-boundaries",
+		router.handler.GetProvinceBoundaryMap,
+	)
+
+	apiV1.GET("/geography/boundary-coverage", router.handler.GetBoundaryCoverage)
+	apiV1.GET("/geography/osm-projection", router.handler.GetOSMProjection)
+	apiV1.GET("/geography/osm-snapshots", router.handler.ListOSMSnapshots)
+
 	// API tìm kiếm hiện tại vẫn được giữ nguyên.
 	areaGroup := apiV1.Group("/areas")
 

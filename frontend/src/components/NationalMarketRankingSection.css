@@ -1,0 +1,185 @@
+.national-ranking {
+  min-width: 0;
+  margin: 0 0 38px;
+  padding: clamp(22px, 3vw, 34px);
+  border: 1px solid #dce7df;
+  border-radius: 22px;
+  background: linear-gradient(140deg, #f1f8f3, #fff 40%);
+  box-shadow: 0 8px 28px rgb(23 58 40 / 7%);
+}
+
+.national-ranking__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 20px;
+}
+
+.national-ranking__heading h2 {
+  margin: 7px 0;
+  color: #123722;
+}
+
+.national-ranking__heading p,
+.national-ranking__summary {
+  margin: 0;
+  color: #4f6558;
+}
+
+.national-ranking__boundary,
+.national-ranking__rank {
+  border-radius: 999px;
+  background: #e6f2e9;
+  color: #14532d;
+  font-size: 0.875rem;
+  font-weight: 700;
+}
+
+.national-ranking__boundary {
+  padding: 7px 12px;
+}
+
+.national-ranking__filters {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 0.7fr) minmax(0, 1fr) minmax(0, 1.5fr);
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.national-ranking__filters label {
+  display: grid;
+  gap: 6px;
+  color: #263f31;
+  font-size: 0.9rem;
+  font-weight: 700;
+}
+
+.national-ranking__filters select,
+.national-ranking__filters input,
+.national-ranking button {
+  min-width: 0;
+  min-height: 42px;
+  padding: 8px 10px;
+  border: 1px solid #cdded2;
+  border-radius: 8px;
+  background: #fff;
+  color: #1c3627;
+  font: inherit;
+}
+
+.national-ranking button:not(:disabled) {
+  cursor: pointer;
+}
+
+.national-ranking button:disabled {
+  opacity: 0.55;
+}
+
+.national-ranking :is(select, input, a, button):focus-visible {
+  outline: 2px solid #12663b;
+  outline-offset: 2px;
+}
+
+.national-ranking__message {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 12px 0 0;
+  padding: 13px;
+  border-radius: 8px;
+  background: #edf4ee;
+  color: #315344;
+}
+
+.national-ranking__message--error {
+  background: #fff3ef;
+  color: #8e2e29;
+}
+
+.national-ranking__table {
+  overflow-x: auto;
+  margin-top: 10px;
+  border: 1px solid #dce8df;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.national-ranking table {
+  width: 100%;
+  min-width: 30rem;
+  border-spacing: 0;
+  text-align: left;
+}
+
+.national-ranking :is(th, td) {
+  padding: 10px 13px;
+}
+
+.national-ranking thead th {
+  background: #eaf3ec;
+  color: #214b33;
+  font-size: 0.9rem;
+}
+
+.national-ranking tbody tr:not(:last-child) > * {
+  border-bottom: 1px solid #edf2ee;
+}
+
+.national-ranking tbody a {
+  color: #12663b;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.national-ranking__rank {
+  display: inline-grid;
+  min-width: 2rem;
+  min-height: 2rem;
+  place-items: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.national-ranking__value {
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.national-ranking td small {
+  color: #4f6558;
+}
+
+.national-ranking td:last-child small {
+  display: block;
+  margin-top: 3px;
+}
+
+.national-ranking__pagination,
+.national-ranking__pagination > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.national-ranking__pagination {
+  justify-content: space-between;
+  margin-top: 12px;
+  color: #4f6558;
+  font-size: 0.9rem;
+}
+
+@media (max-width: 850px) {
+  .national-ranking__filters {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 450px) {
+  .national-ranking__filters {
+    grid-template-columns: 1fr;
+  }
+}

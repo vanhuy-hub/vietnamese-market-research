@@ -14,7 +14,7 @@ import type { GeoJSONSource } from 'wemap-gl-js'
 import 'wemap-gl-js/dist/wemap-gl.css'
 
 import { getOSMFeature, getOSMSummary, listOSMFeatures, listOSMLayers } from '../api/osmApi'
-import type { AdminAreaDetail } from '../types/geography'
+import type { AdminAreaDetail, MapBBox } from '../types/geography'
 import type {
   OSMFeatureCollectionResult,
   OSMFeatureDetail,
@@ -25,6 +25,8 @@ import type {
 } from '../types/osm'
 import { OsmLayerControl } from './OsmLayerControl'
 
+// Keep national feature requests inside the Vietnam map region at low zoom.
+const VIETNAM_QUERY_BOUNDS: MapBBox = [101, 6, 118, 24]
 const SELECTED_SOURCE_ID = 'selected-admin-area'
 const SELECTED_FILL_LAYER_ID = 'selected-admin-area-fill'
 const SELECTED_LINE_LAYER_ID = 'selected-admin-area-line'
@@ -46,6 +48,7 @@ const EMPTY_OSM_LAYER: FeatureCollection<Geometry> = {
 interface MarketMapProps {
   accessToken: string
   focusedArea: AdminAreaDetail | null
+  nationalBoundaryCode?: string
   visibleGroups?: OSMLayerGroup[]
   layerCatalog?: OSMLayerDefinition[]
   areaSummary?: OSMSummary | null
@@ -54,6 +57,7 @@ interface MarketMapProps {
 export function MarketMap({
   accessToken,
   focusedArea,
+  nationalBoundaryCode,
   visibleGroups,
   layerCatalog,
   areaSummary,
@@ -331,10 +335,13 @@ export function MarketMap({
 
   useEffect(() => {
     const map = mapRef.current
-    if (!map || !mapReady || !focusedArea || layers.length === 0) return
+    if (!map || !mapReady || (!focusedArea && nationalBoundaryCode === undefined) || layers.length === 0) return
 
     if (activeTypeList.length === 0) {
       map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
+      setOsmLoading(false)
+      setOsmError(null)
+      setOsmTruncated(false)
       return
     }
 
@@ -345,31 +352,41 @@ export function MarketMap({
       if (timer) clearTimeout(timer)
       timer = setTimeout(() => {
         controller?.abort()
-        controller = new AbortController()
+        const request = new AbortController()
+        controller = request
         const bounds = map.getBounds()
         if (!bounds) return
         const currentZoom = map.getZoom()
         setZoom(currentZoom)
-        setOsmLoading(true)
         setOsmError(null)
+        const bbox: MapBBox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]
+        if (!focusedArea) {
+          bbox[0] = Math.max(bbox[0], VIETNAM_QUERY_BOUNDS[0])
+          bbox[1] = Math.max(bbox[1], VIETNAM_QUERY_BOUNDS[1])
+          bbox[2] = Math.min(bbox[2], VIETNAM_QUERY_BOUNDS[2])
+          bbox[3] = Math.min(bbox[3], VIETNAM_QUERY_BOUNDS[3])
+        }
+        if (bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) {
+          map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
+          setOsmLoading(false)
+          setOsmTruncated(false)
+          return
+        }
+        setOsmLoading(true)
 
         listOSMFeatures(
           {
-            bbox: [
-              bounds.getWest(),
-              bounds.getSouth(),
-              bounds.getEast(),
-              bounds.getNorth(),
-            ],
+            bbox,
             zoom: currentZoom,
             types: activeTypeList,
-            areaID: focusedArea.id,
-            boundaryCode: focusedArea.boundary_code,
+            areaID: focusedArea?.id,
+            boundaryCode: focusedArea?.boundary_code ?? nationalBoundaryCode,
             limit: 2000,
           },
-          controller.signal,
+          request.signal,
         )
           .then((result: OSMFeatureCollectionResult) => {
+            if (request.signal.aborted) return
             map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData({
               type: result.type,
               features: result.features,
@@ -377,12 +394,14 @@ export function MarketMap({
             setOsmTruncated(result.meta.truncated)
           })
           .catch((error: unknown) => {
-            if (!controller?.signal.aborted) {
+            if (!request.signal.aborted) {
+              map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
+              setOsmTruncated(false)
               setOsmError(error instanceof Error ? error.message : 'Không tải được lớp OSM')
             }
           })
           .finally(() => {
-            if (!controller?.signal.aborted) setOsmLoading(false)
+            if (!request.signal.aborted) setOsmLoading(false)
           })
       }, 300)
     }
@@ -396,7 +415,7 @@ export function MarketMap({
       map.off('moveend', loadViewport)
       map.off('zoomend', loadViewport)
     }
-  }, [activeTypeList, focusedArea, layers.length, mapReady])
+  }, [activeTypeList, focusedArea, layers.length, mapReady, nationalBoundaryCode])
 
   useEffect(() => {
     if (selectedFeatureID === null) {

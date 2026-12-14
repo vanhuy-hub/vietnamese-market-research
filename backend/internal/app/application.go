@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -211,12 +212,28 @@ func NewApplication(
 
 	osmModule := modules.NewOSMModule(databasePool)
 
+	assistantModule, err := modules.NewAssistantModule(databasePool,
+		os.Getenv("GOOGLE_API_KEY"), os.Getenv("ASSISTANT_ANSWER_MODEL"),
+	)
+	if err != nil {
+		_ = redisClient.Close()
+		databasePool.Close()
+		return nil, fmt.Errorf("create assistant module: %w", err)
+	}
+	chatModule := modules.NewChatModule(databasePool, authModule.TokenManager(), assistantModule.Service())
+
 	moduleSet := []modules.Module{
 		modules.NewHealthModule(),
 		authModule,
 		geographyModule,
 		marketModule,
 		osmModule,
+		modules.NewLegalReaderModule(databasePool),
+		chatModule,
+	}
+
+	if os.Getenv("ASSISTANT_DEV_ROUTE") == "true" {
+		moduleSet = append(moduleSet, assistantModule)
 	}
 
 	middlewareSet := []middlewares.Middleware{
@@ -248,7 +265,7 @@ func NewApplication(
 		Handler:           engine,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      30 * time.Second,
+		WriteTimeout:      65 * time.Second, // Includes the legal assistant's 60 s request budget.
 		IdleTimeout:       60 * time.Second,
 	}
 

@@ -7,14 +7,13 @@
  * lượng tỉnh/xã để tránh sai khi boundary set thay đổi.
  * Thư viện: React Router để đọc loader data và tạo link.
  */
-import { useCallback, useState } from 'react'
 import { Link, useLoaderData } from 'react-router'
 
+import { AreaSpatialSections } from '../components/AreaSpatialSections'
 import { GeographyStats } from '../components/GeographyStats'
 import { GlobalPlaceSearch } from '../components/GlobalPlaceSearch'
-import { MarketHighlightsSection } from '../components/MarketHighlightsSection'
 import { MarketScreeningSection } from '../components/MarketScreeningSection'
-import { NationalMarketMapSection } from '../components/NationalMarketMapSection'
+import { NationalAdministrativeMapSection } from '../components/NationalAdministrativeMapSection'
 import { ProvinceCard } from '../components/ProvinceCard'
 import { VIETNAM_HERO_IMAGE } from '../data/provinceImages'
 import type {
@@ -22,6 +21,7 @@ import type {
   ProvinceSummary,
 } from '../types/geography'
 import type { MarketIndicatorSummary } from '../types/market'
+import { useTemporalLink } from '../utils/temporalSelection'
 
 interface HomeLoaderData {
   summary: GeographySummary
@@ -32,6 +32,7 @@ interface HomeLoaderData {
 }
 
 export function HomePage() {
+  const temporalLink = useTemporalLink()
   const {
     summary,
     provinces,
@@ -39,25 +40,10 @@ export function HomePage() {
     availableIndicators,
     boundaryCode,
   } = useLoaderData() as HomeLoaderData
-  const [selectedAreaID, setSelectedAreaID] = useState<number | null>(
-    provinces[0]?.id ?? null,
-  )
-  const effectiveSelectedAreaID = provinces.some(
-    (province) => province.id === selectedAreaID,
-  )
-    ? selectedAreaID
-    : provinces[0]?.id ?? null
-  const selectedProvince = provinces.find(
-    (province) => province.id === effectiveSelectedAreaID,
-  )
   const featuredProvinces = provinces.slice(0, 6)
   const accessToken = import.meta.env.WEMAP_ACCESS_TOKEN ?? ''
-  const latestMarketYear = marketYears.at(-1) ?? null
   const totalChildAreas =
     summary.commune_count + summary.ward_count + summary.special_zone_count
-  const handleMapSelection = useCallback((areaID: number) => {
-    setSelectedAreaID(areaID)
-  }, [])
 
   return (
     <div className="home-page">
@@ -96,30 +82,35 @@ export function HomePage() {
           <strong>Tìm tỉnh, xã hoặc phường</strong>
         </div>
         <GlobalPlaceSearch />
-        <Link className="primary-button" to="/dia-phuong">
+        <Link className="primary-button" to={temporalLink('/dia-phuong')}>
           Xem danh bạ địa phương
         </Link>
       </section>
 
       <GeographyStats summary={summary} />
 
-      <NationalMarketMapSection
+      <nav className="home-atlas-nav" aria-label="Đi nhanh đến các bản đồ">
+        <span className="eyebrow">Khám phá Việt Nam</span>
+        <div className="home-atlas-links">
+          <a href="#home-map-title">01 <strong>Ranh giới tỉnh, thành phố</strong></a>
+          <a href="#ban-do-ha-tang">02 <strong>Cơ sở hạ tầng</strong></a>
+          <a href="#ban-do-tai-nguyen">03 <strong>Tài nguyên thiên nhiên</strong></a>
+        </div>
+      </nav>
+
+      <NationalAdministrativeMapSection
+        key={boundaryCode}
         accessToken={accessToken}
         boundaryCode={boundaryCode}
-        indicators={availableIndicators}
-        years={marketYears}
-        selectedAreaID={effectiveSelectedAreaID}
-        onSelectArea={handleMapSelection}
       />
 
-      {selectedProvince && (
-        <MarketHighlightsSection
-          key={`home-highlights-${selectedProvince.id}-${latestMarketYear ?? 'empty'}`}
-          areaID={selectedProvince.id}
-          areaName={selectedProvince.full_name}
-          year={latestMarketYear}
+      <div className="home-atlas-osm">
+        <AreaSpatialSections
+          key={`national-osm-${boundaryCode}`}
+          accessToken={accessToken}
+          nationalBoundaryCode={boundaryCode}
         />
-      )}
+      </div>
 
       <MarketScreeningSection
         key={`home-screening-${boundaryCode}`}
@@ -134,7 +125,7 @@ export function HomePage() {
             <span className="eyebrow">Hồ sơ địa phương</span>
             <h2>Bắt đầu khám phá</h2>
           </div>
-          <Link className="text-link" to="/dia-phuong">
+          <Link className="text-link" to={temporalLink('/dia-phuong')}>
             Xem tất cả tỉnh, thành phố
           </Link>
         </div>

@@ -14,6 +14,7 @@ import type {
   ScreeningOperator,
 } from '../types/market'
 import { provincePath } from '../utils/geographyPath'
+import { useTemporalLink } from '../utils/temporalSelection'
 import { preferredMarketIndicatorCode } from '../utils/marketIndicatorSelection'
 
 const SCREENING_PAGE_SIZE = 10
@@ -58,6 +59,7 @@ export function MarketScreeningSection({
   indicators,
   years,
 }: MarketScreeningSectionProps) {
+  const temporalLink = useTemporalLink()
   const firstIndicatorCode = preferredMarketIndicatorCode(indicators)
   const [year, setYear] = useState(years.at(-1) ?? 0)
   const [criteria, setCriteria] = useState<EditableCriterion[]>([
@@ -407,7 +409,7 @@ export function MarketScreeningSection({
                   {result.items.map((item) => (
                     <tr key={item.area.id}>
                       <th scope="row">
-                        <Link to={provincePath(item.area.code, item.area.name)}>
+                        <Link to={temporalLink(provincePath(item.area.code, item.area.name))}>
                           {item.area.full_name}
                         </Link>
                         <small>Mã {item.area.code}</small>

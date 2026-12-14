@@ -130,7 +130,7 @@ func (service *MarketService) GetAreaIndicators(
 			)
 	}
 
-	area, err := service.getProvinceArea(ctx, areaID)
+	area, err := service.getMarketArea(ctx, areaID, 1, 3)
 	if err != nil {
 		return domains.AreaIndicatorOverview{}, err
 	}
@@ -165,7 +165,7 @@ func (service *MarketService) ListAvailableYears(
 	ctx context.Context,
 	areaID int64,
 ) (domains.AvailableYearsResult, error) {
-	area, err := service.getProvinceArea(ctx, areaID)
+	area, err := service.getMarketArea(ctx, areaID, 1, 3)
 	if err != nil {
 		return domains.AvailableYearsResult{}, err
 	}
@@ -208,7 +208,7 @@ func (service *MarketService) GetIndicatorSeries(
 		return domains.IndicatorSeriesResult{}, err
 	}
 
-	area, err := service.getProvinceArea(ctx, areaID)
+	area, err := service.getMarketArea(ctx, areaID, 1, 3)
 	if err != nil {
 		return domains.IndicatorSeriesResult{}, err
 	}
@@ -265,7 +265,7 @@ func (service *MarketService) ListAvailableIndicators(
 			)
 	}
 
-	area, err := service.getProvinceArea(ctx, areaID)
+	area, err := service.getMarketArea(ctx, areaID, 1, 3)
 	if err != nil {
 		return domains.AvailableIndicatorsResult{}, err
 	}
@@ -402,7 +402,11 @@ func (service *MarketService) GetMapLayer(
 	}, nil
 }
 
-func (service *MarketService) ListRankings(
+func (service *MarketService) ListRankings(ctx context.Context, code string, year int16, boundary, order string, limit, offset int32) (domains.MarketRankingResult,error) {
+	return service.ListRankingsScoped(ctx,code,year,boundary,order,limit,offset,1,0,0)
+}
+
+func (service *MarketService) ListRankingsScoped(
 	ctx context.Context,
 	indicatorCode string,
 	year int16,
@@ -410,7 +414,9 @@ func (service *MarketService) ListRankings(
 	order string,
 	limit int32,
 	offset int32,
+	adminLevel int16, parentID, targetID int64,
 ) (domains.MarketRankingResult, error) {
+	if adminLevel!=1 && adminLevel!=3 || (adminLevel==3 && parentID<=0) || (adminLevel==1 && parentID!=0) {return domains.MarketRankingResult{},screeningValidationError("admin_level","Chọn cấp tỉnh hoặc xã/phường thuộc một tỉnh.")}
 	if err := validateMarketYear(year); err != nil {
 		return domains.MarketRankingResult{}, err
 	}
@@ -464,6 +470,7 @@ func (service *MarketService) ListRankings(
 	items, total, err := service.repository.ListRankings(
 		ctx,
 		domains.MarketRankingFilter{
+			AdminLevel: adminLevel, ParentAreaID: parentID, TargetAreaID: targetID,
 			BoundarySetID: boundary.ID,
 			IndicatorID:   indicator.ID,
 			Year:          year,
@@ -494,7 +501,11 @@ func (service *MarketService) ListRankings(
 	}, nil
 }
 
-func (service *MarketService) ScreenAreas(
+func (service *MarketService) ScreenAreas(ctx context.Context, boundary string, year int16, criteria []domains.ScreeningCriterionInput, sortCode, sortDirection string, limit, offset int32) (domains.ScreeningResult,error) {
+	return service.ScreenAreasScoped(ctx,boundary,year,criteria,sortCode,sortDirection,limit,offset,1,0)
+}
+
+func (service *MarketService) ScreenAreasScoped(
 	ctx context.Context,
 	boundaryCode string,
 	year int16,
@@ -503,7 +514,9 @@ func (service *MarketService) ScreenAreas(
 	sortDirection string,
 	limit int32,
 	offset int32,
+	adminLevel int16, parentID int64,
 ) (domains.ScreeningResult, error) {
+	if adminLevel!=1 && adminLevel!=3 || (adminLevel==3 && parentID<=0) || (adminLevel==1 && parentID!=0) {return domains.ScreeningResult{},screeningValidationError("admin_level","Chọn cấp tỉnh hoặc xã/phường thuộc một tỉnh.")}
 	if err := validateMarketYear(year); err != nil {
 		return domains.ScreeningResult{}, err
 	}
@@ -648,6 +661,7 @@ func (service *MarketService) ScreenAreas(
 	items, total, err := service.repository.ScreenAreas(
 		ctx,
 		domains.ScreeningFilter{
+			AdminLevel: adminLevel, ParentAreaID: parentID,
 			BoundarySetID: boundary.ID,
 			Year:          year,
 			Criteria:      criteria,
@@ -809,29 +823,25 @@ func (service *MarketService) getBoundarySet(
 	return boundary, nil
 }
 
-func (service *MarketService) getProvinceArea(
-	ctx context.Context,
-	areaID int64,
-) (domains.MarketArea, error) {
+func (service *MarketService) getProvinceArea(ctx context.Context, areaID int64) (domains.MarketArea, error) {
+	return service.getMarketArea(ctx, areaID, 1)
+}
+
+func (service *MarketService) getMarketArea(ctx context.Context, areaID int64, allowed ...int16) (domains.MarketArea, error) {
 	area, err := service.getArea(ctx, areaID)
 	if err != nil {
 		return domains.MarketArea{}, err
 	}
 
-	if area.AdminLevel != 1 {
-		return domains.MarketArea{}, utils.NewAppError(
-			"UNSUPPORTED_ADMIN_LEVEL",
-			"Market indicators currently support province-level areas only",
-			http.StatusUnprocessableEntity,
-			map[string][]string{
-				"area_id": {
-					"Địa phương được chọn không phải cấp tỉnh",
-				},
-			},
-		)
+	for _, level := range allowed {
+		if area.AdminLevel == level { return area, nil }
 	}
-
-	return area, nil
+	return domains.MarketArea{}, utils.NewAppError(
+		"UNSUPPORTED_ADMIN_LEVEL",
+		"This market operation does not support the administrative level",
+		http.StatusUnprocessableEntity,
+		map[string][]string{"area_id": {"Cấp địa bàn không được hỗ trợ cho thao tác này"}},
+	)
 }
 
 func (service *MarketService) getArea(

@@ -2,7 +2,10 @@ name: market-research
 
 services:
   db:
-    image: postgis/postgis:16-3.5-alpine
+    build:
+      context: .
+      dockerfile: docker/postgres/Dockerfile 
+    image: market-research-postgis-pgvector:16
     restart: unless-stopped
     env_file:
       - ./.env

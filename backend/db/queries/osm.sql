@@ -20,7 +20,12 @@ WHERE boundary_set_id = sqlc.arg(boundary_set_id)::bigint
   AND geom IS NOT NULL;
 
 -- name: ListOSMFeatures :many
-WITH bounds AS (
+WITH rules AS (
+    SELECT (rule_item ->> 'stored_type')::text AS stored_type,
+           (rule_item ->> 'subtype')::text AS subtype,
+           (rule_item ->> 'canonical')::text AS canonical
+    FROM jsonb_array_elements(sqlc.arg(osm_type_rules)::jsonb) AS rule_item
+), bounds AS (
     SELECT ST_MakeEnvelope(
         sqlc.arg(min_longitude)::double precision,
         sqlc.arg(min_latitude)::double precision,
@@ -33,15 +38,16 @@ WITH bounds AS (
         feature.id,
         feature.osm_type,
         feature.osm_id,
-        feature.feature_type,
+        COALESCE(r.canonical,feature.feature_type)::text AS feature_type,
         feature.subtype,
         feature.name,
         feature.source_snapshot,
         feature.geom
     FROM gis.osm_features AS feature
+    LEFT JOIN rules r ON r.stored_type=feature.feature_type AND r.subtype=feature.subtype
     CROSS JOIN bounds
     WHERE feature.is_active
-      AND feature.feature_type = ANY(sqlc.arg(feature_types)::text[])
+      AND COALESCE(r.canonical,feature.feature_type) = ANY(sqlc.arg(feature_types)::text[])
       AND feature.geom && bounds.geom
       AND ST_Intersects(feature.geom, bounds.geom)
 ), filtered_features AS MATERIALIZED (
@@ -114,11 +120,16 @@ WHERE id = sqlc.arg(feature_id)::bigint
   AND is_active;
 
 -- name: GetOSMSummaryByArea :many
-WITH area_features AS MATERIALIZED (
+WITH rules AS (
+    SELECT (rule_item ->> 'stored_type')::text AS stored_type,
+           (rule_item ->> 'subtype')::text AS subtype,
+           (rule_item ->> 'canonical')::text AS canonical
+    FROM jsonb_array_elements(sqlc.arg(osm_type_rules)::jsonb) AS rule_item
+), area_features AS MATERIALIZED (
     SELECT
         feature.id,
         feature.osm_type,
-        feature.feature_type,
+        COALESCE(r.canonical,feature.feature_type)::text AS feature_type,
         feature.name,
         feature.source_snapshot,
         feature.geom,
@@ -128,6 +139,7 @@ WITH area_features AS MATERIALIZED (
     JOIN gis.osm_features AS feature
       ON feature.id = membership.feature_id
      AND feature.is_active
+    LEFT JOIN rules r ON r.stored_type=feature.feature_type AND r.subtype=feature.subtype
     WHERE membership.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
       AND membership.admin_area_id = sqlc.arg(area_id)::bigint
 ), deduplicated AS (
@@ -169,7 +181,8 @@ SELECT
     COALESCE(
         sum(intersection_area_km2), 0
     )::double precision AS area_km2,
-    max(source_snapshot)::text AS source_snapshot
+    COALESCE(CASE WHEN count(source_snapshot) = count(*) AND min(source_snapshot) = max(source_snapshot)
+        THEN max(source_snapshot) END, '')::text AS source_snapshot
 FROM deduplicated
 GROUP BY feature_type
 ORDER BY feature_type;

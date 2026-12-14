@@ -88,11 +88,16 @@ func (q *Queries) GetOSMFeatureByID(ctx context.Context, featureID int64) (GetOS
 }
 
 const getOSMSummaryByArea = `-- name: GetOSMSummaryByArea :many
-WITH area_features AS MATERIALIZED (
+WITH rules AS (
+    SELECT (rule_item ->> 'stored_type')::text AS stored_type,
+           (rule_item ->> 'subtype')::text AS subtype,
+           (rule_item ->> 'canonical')::text AS canonical
+    FROM jsonb_array_elements($1::jsonb) AS rule_item
+), area_features AS MATERIALIZED (
     SELECT
         feature.id,
         feature.osm_type,
-        feature.feature_type,
+        COALESCE(r.canonical,feature.feature_type)::text AS feature_type,
         feature.name,
         feature.source_snapshot,
         feature.geom,
@@ -102,8 +107,9 @@ WITH area_features AS MATERIALIZED (
     JOIN gis.osm_features AS feature
       ON feature.id = membership.feature_id
      AND feature.is_active
-    WHERE membership.boundary_set_id = $1::bigint
-      AND membership.admin_area_id = $2::bigint
+    LEFT JOIN rules r ON r.stored_type=feature.feature_type AND r.subtype=feature.subtype
+    WHERE membership.boundary_set_id = $2::bigint
+      AND membership.admin_area_id = $3::bigint
 ), deduplicated AS (
     SELECT candidate.id, candidate.osm_type, candidate.feature_type, candidate.name, candidate.source_snapshot, candidate.geom, candidate.intersection_length_km, candidate.intersection_area_km2
     FROM area_features AS candidate
@@ -143,13 +149,15 @@ SELECT
     COALESCE(
         sum(intersection_area_km2), 0
     )::double precision AS area_km2,
-    max(source_snapshot)::text AS source_snapshot
+    COALESCE(CASE WHEN count(source_snapshot) = count(*) AND min(source_snapshot) = max(source_snapshot)
+        THEN max(source_snapshot) END, '')::text AS source_snapshot
 FROM deduplicated
 GROUP BY feature_type
 ORDER BY feature_type
 `
 
 type GetOSMSummaryByAreaParams struct {
+	OsmTypeRules  []byte
 	BoundarySetID int64
 	AreaID        int64
 }
@@ -163,7 +171,7 @@ type GetOSMSummaryByAreaRow struct {
 }
 
 func (q *Queries) GetOSMSummaryByArea(ctx context.Context, arg GetOSMSummaryByAreaParams) ([]GetOSMSummaryByAreaRow, error) {
-	rows, err := q.db.Query(ctx, getOSMSummaryByArea, arg.BoundarySetID, arg.AreaID)
+	rows, err := q.db.Query(ctx, getOSMSummaryByArea, arg.OsmTypeRules, arg.BoundarySetID, arg.AreaID)
 	if err != nil {
 		return nil, err
 	}
@@ -189,12 +197,17 @@ func (q *Queries) GetOSMSummaryByArea(ctx context.Context, arg GetOSMSummaryByAr
 }
 
 const listOSMFeatures = `-- name: ListOSMFeatures :many
-WITH bounds AS (
+WITH rules AS (
+    SELECT (rule_item ->> 'stored_type')::text AS stored_type,
+           (rule_item ->> 'subtype')::text AS subtype,
+           (rule_item ->> 'canonical')::text AS canonical
+    FROM jsonb_array_elements($1::jsonb) AS rule_item
+), bounds AS (
     SELECT ST_MakeEnvelope(
-        $1::double precision,
         $2::double precision,
         $3::double precision,
         $4::double precision,
+        $5::double precision,
         4326
     ) AS geom
 ), spatial_features AS MATERIALIZED (
@@ -202,32 +215,33 @@ WITH bounds AS (
         feature.id,
         feature.osm_type,
         feature.osm_id,
-        feature.feature_type,
+        COALESCE(r.canonical,feature.feature_type)::text AS feature_type,
         feature.subtype,
         feature.name,
         feature.source_snapshot,
         feature.geom
     FROM gis.osm_features AS feature
+    LEFT JOIN rules r ON r.stored_type=feature.feature_type AND r.subtype=feature.subtype
     CROSS JOIN bounds
     WHERE feature.is_active
-      AND feature.feature_type = ANY($5::text[])
+      AND COALESCE(r.canonical,feature.feature_type) = ANY($6::text[])
       AND feature.geom && bounds.geom
       AND ST_Intersects(feature.geom, bounds.geom)
 ), filtered_features AS MATERIALIZED (
     SELECT feature.id, feature.osm_type, feature.osm_id, feature.feature_type, feature.subtype, feature.name, feature.source_snapshot, feature.geom
     FROM spatial_features AS feature
     WHERE (
-        $6::bigint = 0
+        $7::bigint = 0
         OR EXISTS (
             SELECT 1
             FROM gis.osm_feature_admin_areas AS membership
             WHERE membership.feature_id = feature.id
-              AND membership.boundary_set_id = $7::bigint
-              AND membership.admin_area_id = $6::bigint
+              AND membership.boundary_set_id = $8::bigint
+              AND membership.admin_area_id = $7::bigint
         )
     )
     ORDER BY feature.feature_type, feature.id
-    LIMIT $8::integer
+    LIMIT $9::integer
 ), selected AS MATERIALIZED (
     SELECT
         feature.id,
@@ -246,7 +260,7 @@ WITH bounds AS (
                 THEN feature.geom
             ELSE ST_SimplifyPreserveTopology(
                 ST_Intersection(feature.geom, bounds.geom),
-                $9::double precision
+                $10::double precision
             )
         END AS response_geom
     FROM filtered_features AS feature
@@ -268,6 +282,7 @@ ORDER BY feature_type, id
 `
 
 type ListOSMFeaturesParams struct {
+	OsmTypeRules      []byte
 	MinLongitude      float64
 	MinLatitude       float64
 	MaxLongitude      float64
@@ -292,6 +307,7 @@ type ListOSMFeaturesRow struct {
 
 func (q *Queries) ListOSMFeatures(ctx context.Context, arg ListOSMFeaturesParams) ([]ListOSMFeaturesRow, error) {
 	rows, err := q.db.Query(ctx, listOSMFeatures,
+		arg.OsmTypeRules,
 		arg.MinLongitude,
 		arg.MinLatitude,
 		arg.MaxLongitude,

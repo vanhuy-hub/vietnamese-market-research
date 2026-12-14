@@ -106,6 +106,7 @@ type OSMFeatureDetail struct {
 type OSMSummaryItem struct {
 	FeatureType  string
 	FeatureCount int64
+	SourceSnapshot string
 	LengthKM     *float64
 	AreaKM2      *float64
 }

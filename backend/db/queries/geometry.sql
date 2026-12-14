@@ -211,6 +211,7 @@ SELECT
 
     child_counts.commune_count,
     child_counts.ward_count,
+    child_counts.township_count,
     child_counts.special_zone_count,
     child_counts.total_children
 
@@ -231,16 +232,34 @@ CROSS JOIN LATERAL (
         )::bigint AS ward_count,
 
         COUNT(*) FILTER (
+            WHERE child.admin_type = 'township'
+        )::bigint AS township_count,
+
+        COUNT(*) FILTER (
             WHERE child.admin_type = 'special_zone'
         )::bigint AS special_zone_count,
 
         COUNT(*)::bigint AS total_children
 
-    FROM gis.admin_areas AS child
-
-    WHERE child.parent_id = province.id
-      AND child.boundary_set_id = province.boundary_set_id
-      AND child.admin_level = 3
+    FROM (
+        -- The 34-province dataset attaches level 3 directly to the province.
+        SELECT direct_child.admin_type
+        FROM gis.admin_areas AS direct_child
+        WHERE direct_child.parent_id = province.id
+          AND direct_child.boundary_set_id = province.boundary_set_id
+          AND direct_child.admin_level = 3
+        UNION ALL
+        -- The legacy hierarchy is province -> district -> commune-level unit.
+        SELECT district_child.admin_type
+        FROM gis.admin_areas AS district
+        JOIN gis.admin_areas AS district_child
+          ON district_child.parent_id = district.id
+         AND district_child.boundary_set_id = district.boundary_set_id
+         AND district_child.admin_level = 3
+        WHERE district.parent_id = province.id
+          AND district.boundary_set_id = province.boundary_set_id
+          AND district.admin_level = 2
+    ) AS child
 ) AS child_counts
 
 WHERE province.admin_level = 1
@@ -277,6 +296,7 @@ SELECT
 
     child_counts.commune_count,
     child_counts.ward_count,
+    child_counts.township_count,
     child_counts.special_zone_count,
     child_counts.total_children,
 
@@ -316,16 +336,34 @@ CROSS JOIN LATERAL (
         )::bigint AS ward_count,
 
         COUNT(*) FILTER (
+            WHERE child.admin_type = 'township'
+        )::bigint AS township_count,
+
+        COUNT(*) FILTER (
             WHERE child.admin_type = 'special_zone'
         )::bigint AS special_zone_count,
 
         COUNT(*)::bigint AS total_children
 
-    FROM gis.admin_areas AS child
-
-    WHERE child.parent_id = province.id
-      AND child.boundary_set_id = province.boundary_set_id
-      AND child.admin_level = 3
+    FROM (
+        -- The 34-province dataset attaches level 3 directly to the province.
+        SELECT direct_child.admin_type
+        FROM gis.admin_areas AS direct_child
+        WHERE direct_child.parent_id = province.id
+          AND direct_child.boundary_set_id = province.boundary_set_id
+          AND direct_child.admin_level = 3
+        UNION ALL
+        -- The legacy hierarchy is province -> district -> commune-level unit.
+        SELECT district_child.admin_type
+        FROM gis.admin_areas AS district
+        JOIN gis.admin_areas AS district_child
+          ON district_child.parent_id = district.id
+         AND district_child.boundary_set_id = district.boundary_set_id
+         AND district_child.admin_level = 3
+        WHERE district.parent_id = province.id
+          AND district.boundary_set_id = province.boundary_set_id
+          AND district.admin_level = 2
+    ) AS child
 ) AS child_counts
 
 WHERE province.admin_level = 1
@@ -381,8 +419,12 @@ SELECT
 
 FROM gis.admin_areas AS ward
 
+JOIN gis.admin_areas AS administrative_parent
+    ON administrative_parent.id = ward.parent_id
+   AND administrative_parent.boundary_set_id = ward.boundary_set_id
 JOIN gis.admin_areas AS province
-    ON province.id = ward.parent_id
+    ON province.id = CASE WHEN administrative_parent.admin_level = 2
+                          THEN administrative_parent.parent_id ELSE administrative_parent.id END
    AND province.boundary_set_id = ward.boundary_set_id
    AND province.admin_level = 1
 
@@ -415,8 +457,12 @@ SELECT
 
 FROM gis.admin_areas AS ward
 
+JOIN gis.admin_areas AS administrative_parent
+    ON administrative_parent.id = ward.parent_id
+   AND administrative_parent.boundary_set_id = ward.boundary_set_id
 JOIN gis.admin_areas AS province
-    ON province.id = ward.parent_id
+    ON province.id = CASE WHEN administrative_parent.admin_level = 2
+                          THEN administrative_parent.parent_id ELSE administrative_parent.id END
    AND province.boundary_set_id = ward.boundary_set_id
    AND province.admin_level = 1
 
@@ -463,25 +509,25 @@ SELECT
     boundary_set.code AS boundary_code,
     boundary_set.name AS boundary_name,
 
-    ST_X(
-        ST_PointOnSurface(ward.geom)
-    )::double precision AS center_lng,
+    COALESCE(ST_X(ST_PointOnSurface(ward.geom)), 0)::double precision AS center_lng,
 
-    ST_Y(
-        ST_PointOnSurface(ward.geom)
-    )::double precision AS center_lat,
+    COALESCE(ST_Y(ST_PointOnSurface(ward.geom)), 0)::double precision AS center_lat,
 
-    ST_XMin(ward.geom::box3d)::double precision AS min_lng,
-    ST_YMin(ward.geom::box3d)::double precision AS min_lat,
-    ST_XMax(ward.geom::box3d)::double precision AS max_lng,
-    ST_YMax(ward.geom::box3d)::double precision AS max_lat,
+    COALESCE(ST_XMin(ward.geom::box3d), 0)::double precision AS min_lng,
+    COALESCE(ST_YMin(ward.geom::box3d), 0)::double precision AS min_lat,
+    COALESCE(ST_XMax(ward.geom::box3d), 0)::double precision AS max_lng,
+    COALESCE(ST_YMax(ward.geom::box3d), 0)::double precision AS max_lat,
 
-    ST_AsGeoJSON(ward.geom)::text AS geometry_json
+    COALESCE(ST_AsGeoJSON(ward.geom), 'null')::text AS geometry_json
 
 FROM gis.admin_areas AS ward
 
+JOIN gis.admin_areas AS administrative_parent
+    ON administrative_parent.id = ward.parent_id
+   AND administrative_parent.boundary_set_id = ward.boundary_set_id
 JOIN gis.admin_areas AS province
-    ON province.id = ward.parent_id
+    ON province.id = CASE WHEN administrative_parent.admin_level = 2
+                          THEN administrative_parent.parent_id ELSE administrative_parent.id END
    AND province.boundary_set_id = ward.boundary_set_id
    AND province.admin_level = 1
 
@@ -491,8 +537,7 @@ JOIN gis.boundary_sets AS boundary_set
 
 WHERE ward.admin_level = 3
   AND province.code = sqlc.arg(province_code)::text
-  AND ward.code = sqlc.arg(ward_code)::text
-  AND ward.geom IS NOT NULL;
+  AND ward.code = sqlc.arg(ward_code)::text;
 
 
 -- ============================================================
@@ -554,7 +599,7 @@ SELECT
     COALESCE(area_counts.province_count, 0)::bigint AS province_count,
     COALESCE(area_counts.child_area_count, 0)::bigint AS child_area_count,
     COALESCE(area_counts.total_area_count, 0)::bigint AS total_area_count
-FROM gis.boundary_sets AS boundary_set
+FROM gis.boundary_periods AS boundary_set
 LEFT JOIN area_counts
     ON area_counts.boundary_set_id = boundary_set.id
 ORDER BY

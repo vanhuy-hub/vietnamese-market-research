@@ -21,6 +21,8 @@ func main() {
 	pbf := flag.String("pbf", "", "path to the Vietnam .osm.pbf source")
 	boundary := flag.String("boundary-set", "vn_admin_2025_34", "target boundary set code")
 	snapshot := flag.String("snapshot", "", "source snapshot; defaults to PBF filename")
+	snapshotDate := flag.String("snapshot-date", "", "verified source observation date (YYYY-MM-DD), not import date")
+	archiveOnly := flag.Bool("archive-only", false, "archive dated staging without changing current OSM or area links")
 	dryRun := flag.Bool("dry-run", false, "validate PBF and staging without database writes")
 	adminLevelsValue := flag.String(
 		"admin-levels",
@@ -41,7 +43,7 @@ func main() {
 	}
 	options := osm.Options{
 		PBFPath: *pbf, BoundarySetCode: *boundary,
-		SourceSnapshot: *snapshot, AdminLevels: adminLevels,
+		SourceSnapshot: *snapshot, SnapshotDate:*snapshotDate, AdminLevels: adminLevels,
 	}
 	if err := godotenv.Load(); err != nil && !errors.Is(err, os.ErrNotExist) {
 		fmt.Fprintf(os.Stderr, "load .env: %v\n", err)
@@ -60,9 +62,10 @@ func main() {
 		os.Exit(1)
 	}
 	defer pool.Close()
+	if *archiveOnly && (*rebuildLinks || *dryRun) { fmt.Fprintln(os.Stderr,"--archive-only cannot be combined with --dry-run or --rebuild-links");os.Exit(2) }
 	if *rebuildLinks {
-		if *dryRun {
-			fmt.Fprintln(os.Stderr, "--dry-run and --rebuild-links cannot be combined")
+		if *dryRun || strings.TrimSpace(*snapshotDate)!="" || strings.TrimSpace(*pbf)!="" {
+			fmt.Fprintln(os.Stderr, "--rebuild-links uses the current snapshot; do not pass --dry-run, --snapshot-date, or --pbf")
 			os.Exit(2)
 		}
 		report, err := osm.RebuildLinks(ctx, pool, *boundary, adminLevels)
@@ -71,10 +74,18 @@ func main() {
 			os.Exit(1)
 		}
 		fmt.Printf(
-			"rebuilt run=%d active_features=%d province_links=%d ward_links=%d total_links=%d\n",
-			report.ImportRunID, report.ActiveFeatures, report.ProvinceLinks,
+			"rebuilt boundary=%s run=%d source_snapshot=%s active_features=%d province_links=%d ward_links=%d total_links=%d\n",
+			*boundary, report.ImportRunID, report.SourceSnapshot, report.ActiveFeatures, report.ProvinceLinks,
 			report.WardLinks, report.FeatureAreaLinks,
 		)
+		return
+	}
+
+	if *archiveOnly {
+		report,err:=osm.Archive(ctx,pool,options)
+		if err!=nil{fmt.Fprintf(os.Stderr,"OSM archival import failed: %v\n",err);os.Exit(1)}
+		fmt.Printf("archive snapshot_id=%d observed_on=%s features=%d skipped=%t (current snapshot unchanged)\n",
+			report.SnapshotID,report.ObservedOn,report.Features,report.Skipped)
 		return
 	}
 
@@ -102,6 +113,7 @@ func main() {
 		fmt.Fprintf(os.Stderr, "OSM import failed: %v\n", err)
 		os.Exit(1)
 	}
+	if report.ArchiveSnapshotID>0 {fmt.Printf("archive snapshot_id=%d\n",report.ArchiveSnapshotID)}
 	if report.Skipped {
 		fmt.Printf("skipped completed import run %d\n", report.ImportRunID)
 		return

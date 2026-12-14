@@ -31,6 +31,24 @@ export interface BoundarySet {
   total_area_count: number
 }
 
+export interface BoundaryCoverage {
+  boundary_code: string
+  admin_level: number
+  area_count: number
+  polygon_count: number
+  osm_linked_area_count: number
+}
+
+export interface OSMProjectionMetadata {
+  boundary_code: string
+  available: boolean
+  observed_at?: string
+  source_snapshot?: string
+  linked_admin_levels?: number[]
+  province_link_count: number
+  ward_link_count: number
+}
+
 export type MapBBox = [
   minLongitude: number,
   minLatitude: number,
@@ -72,6 +90,7 @@ export interface ProvinceSummary extends AreaSearchResult {
   postal_code_prefix?: string
   commune_count: number
   ward_count: number
+  township_count?: number
   special_zone_count: number
   total_children: number
 }
@@ -81,6 +100,7 @@ export interface ProvinceDetail extends AdminAreaDetail {
   postal_code_prefix?: string
   commune_count: number
   ward_count: number
+  township_count?: number
   special_zone_count: number
   total_children: number
 }
@@ -90,7 +110,8 @@ export interface WardSummary extends AreaSearchResult {
   postal_code?: string
 }
 
-export interface WardDetail extends AdminAreaDetail {
+export interface WardDetail extends Omit<AdminAreaDetail, 'geometry'> {
+  geometry: AdminAreaDetail['geometry'] | null
   area_km2: number | null
   postal_code?: string
 }
@@ -114,3 +135,14 @@ export interface WardBoundaryFeatureCollection
   features: WardBoundaryFeature[]
 }
 
+export interface ProvinceBoundaryProperties {
+  code: string
+  name: string
+  full_name: string
+  admin_type: string
+}
+
+export type ProvinceBoundaryFeatureCollection = FeatureCollection<
+  Polygon | MultiPolygon,
+  ProvinceBoundaryProperties
+>

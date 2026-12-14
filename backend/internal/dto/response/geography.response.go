@@ -76,6 +76,7 @@ type ProvinceSummary struct {
 
 	CommuneCount     int64 `json:"commune_count"`
 	WardCount        int64 `json:"ward_count"`
+	TownshipCount    int64 `json:"township_count"`
 	SpecialZoneCount int64 `json:"special_zone_count"`
 	TotalChildren    int64 `json:"total_children"`
 }
