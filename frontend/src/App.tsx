@@ -10,13 +10,16 @@
 import { Link, NavLink, Outlet } from 'react-router'
 
 import { BoundarySetSelector } from './components/BoundarySetSelector'
+import { LegalChatWidget } from './features/legal-chat/LegalChatWidget'
+import { useTemporalLink } from './utils/temporalSelection'
 import './App.css'
 
 function App() {
+  const temporalLink = useTemporalLink()
   return (
     <div className="site-shell">
       <header className="site-header">
-        <Link className="brand" to="/">
+        <Link className="brand" to={temporalLink('/')}>
           <span className="brand-mark">VN</span>
           <span>
             <strong>Market Atlas</strong>
@@ -25,10 +28,10 @@ function App() {
         </Link>
 
         <nav className="site-nav" aria-label="Điều hướng chính">
-          <NavLink to="/" end>
+          <NavLink to={temporalLink('/')} end>
             Trang chủ
           </NavLink>
-          <NavLink to="/dia-phuong">Địa phương</NavLink>
+          <NavLink to={temporalLink('/dia-phuong')}>Địa phương</NavLink>
         </nav>
 
         <BoundarySetSelector />
@@ -42,6 +45,8 @@ function App() {
         <span>Market Atlas Việt Nam</span>
         <span>Dữ liệu địa giới từ PostGIS · Số liệu có ghi nguồn và năm</span>
       </footer>
+
+      <LegalChatWidget />
     </div>
   )
 }

@@ -12,8 +12,11 @@
 import type {
   AdminAreaDetail,
   AreaSearchResult,
+  BoundaryCoverage,
   BoundarySet,
   GeographySummary,
+  OSMProjectionMetadata,
+  ProvinceBoundaryFeatureCollection,
   ProvinceDetail,
   ProvinceSummary,
   WardDetail,
@@ -46,23 +49,31 @@ export function getStoredBoundaryCode(): string {
     return ''
   }
 
-  return window.localStorage.getItem(BOUNDARY_STORAGE_KEY)?.trim() ?? ''
+  try {
+    return window.localStorage.getItem(BOUNDARY_STORAGE_KEY)?.trim() ?? ''
+  } catch {
+    return ''
+  }
 }
 
 export function setStoredBoundaryCode(boundaryCode: string): void {
   const normalizedCode = boundaryCode.trim()
 
-  if (!normalizedCode) {
-    window.localStorage.removeItem(BOUNDARY_STORAGE_KEY)
-    return
+  try {
+    if (!normalizedCode) window.localStorage.removeItem(BOUNDARY_STORAGE_KEY)
+    else window.localStorage.setItem(BOUNDARY_STORAGE_KEY, normalizedCode)
+  } catch {
+    // URL vẫn hoạt động khi trình duyệt không cho ghi localStorage.
   }
-
-  window.localStorage.setItem(BOUNDARY_STORAGE_KEY, normalizedCode)
 }
 
-function apiURL(path: string, includeBoundaryCode = true): string {
+export function getBoundaryCodeForSearch(search: string): string {
+  return new URLSearchParams(search).get('boundary')?.trim() || getStoredBoundaryCode()
+}
+
+function apiURL(path: string, includeBoundaryCode = true, explicitBoundary?: string): string {
   const url = new URL(`${API_BASE_URL}${path}`)
-  const boundaryCode = getStoredBoundaryCode()
+  const boundaryCode = explicitBoundary ?? getBoundaryCodeForSearch(window.location.search)
 
   if (includeBoundaryCode && boundaryCode) {
     url.searchParams.set('boundary_code', boundaryCode)
@@ -82,12 +93,22 @@ async function errorMessageFromResponse(
   }
 }
 
+export class GeographyRequestError extends Error {
+  constructor(message: string, status: number) {
+    super(message)
+    this.status = status
+  }
+
+  readonly status: number
+}
+
 async function getData<T>(
   path: string,
   signal?: AbortSignal,
   includeBoundaryCode = true,
+  boundaryCode?: string,
 ): Promise<T> {
-  const response = await fetch(apiURL(path, includeBoundaryCode), {
+  const response = await fetch(apiURL(path, includeBoundaryCode, boundaryCode), {
     method: 'GET',
     headers: {
       Accept: 'application/json',
@@ -96,7 +117,7 @@ async function getData<T>(
   })
 
   if (!response.ok) {
-    throw new Error(await errorMessageFromResponse(response))
+    throw new GeographyRequestError(await errorMessageFromResponse(response), response.status)
   }
 
   const payload = (await response.json()) as ApiSuccessResponse<T>
@@ -174,43 +195,54 @@ export function listBoundarySets(
 
 export function getGeographySummary(
   signal?: AbortSignal,
+  boundaryCode?: string,
 ): Promise<GeographySummary> {
-  return getData<GeographySummary>('/api/v1/geography/summary', signal)
+  return getData<GeographySummary>('/api/v1/geography/summary', signal, true, boundaryCode)
 }
 
 export function listProvinces(
   signal?: AbortSignal,
+  boundaryCode?: string,
 ): Promise<ProvinceSummary[]> {
-  return getData<ProvinceSummary[]>('/api/v1/provinces', signal)
+  return getData<ProvinceSummary[]>('/api/v1/provinces', signal, true, boundaryCode)
 }
 
 export function getProvinceByCode(
   provinceCode: string,
   signal?: AbortSignal,
+  boundaryCode?: string,
 ): Promise<ProvinceDetail> {
   return getData<ProvinceDetail>(
     `/api/v1/provinces/${encodeURIComponent(provinceCode)}`,
     signal,
+    true,
+    boundaryCode,
   )
 }
 
 export function listProvinceWards(
   provinceCode: string,
   signal?: AbortSignal,
+  boundaryCode?: string,
 ): Promise<WardSummary[]> {
   return getData<WardSummary[]>(
     `/api/v1/provinces/${encodeURIComponent(provinceCode)}/wards`,
     signal,
+    true,
+    boundaryCode,
   )
 }
 
 export function getProvinceWardBoundaries(
   provinceCode: string,
   signal?: AbortSignal,
+  boundaryCode?: string,
 ): Promise<WardBoundaryFeatureCollection> {
   return getData<WardBoundaryFeatureCollection>(
     `/api/v1/provinces/${encodeURIComponent(provinceCode)}/wards/map`,
     signal,
+    true,
+    boundaryCode,
   )
 }
 
@@ -218,10 +250,46 @@ export function getWardByProvinceAndCode(
   provinceCode: string,
   wardCode: string,
   signal?: AbortSignal,
+  boundaryCode?: string,
 ): Promise<WardDetail> {
   return getData<WardDetail>(
     `/api/v1/provinces/${encodeURIComponent(provinceCode)}/wards/${encodeURIComponent(wardCode)}`,
     signal,
+    true,
+    boundaryCode,
   )
 }
 
+
+export function getProvinceBoundaryMap(
+  boundaryCode: string,
+  signal?: AbortSignal,
+): Promise<ProvinceBoundaryFeatureCollection> {
+  const query = new URLSearchParams()
+  if (boundaryCode) query.set('boundary_code', boundaryCode)
+  return getData<ProvinceBoundaryFeatureCollection>(
+    '/api/v1/geography/province-boundaries' + (query.size ? '?' + query.toString() : ''),
+    signal,
+    false,
+  )
+}
+
+export function getBoundaryCoverage(
+  boundaryCode: string,
+  adminLevel: 1 | 3,
+  signal?: AbortSignal,
+): Promise<BoundaryCoverage> {
+  return getData<BoundaryCoverage>(
+    '/api/v1/geography/boundary-coverage?admin_level=' + String(adminLevel),
+    signal,
+    true,
+    boundaryCode,
+  )
+}
+
+export function getOSMProjection(
+  boundaryCode: string,
+  signal?: AbortSignal,
+): Promise<OSMProjectionMetadata> {
+  return getData<OSMProjectionMetadata>('/api/v1/geography/osm-projection', signal, true, boundaryCode)
+}

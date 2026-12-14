@@ -12,6 +12,7 @@ import { Link } from 'react-router'
 
 import type { ProvinceDetail, WardSummary } from '../types/geography'
 import { slugifyVietnamese, wardPath } from '../utils/geographyPath'
+import { useTemporalLink } from '../utils/temporalSelection'
 
 interface WardListProps {
   province: ProvinceDetail
@@ -24,6 +25,8 @@ function adminTypeLabel(adminType: string): string {
       return 'Phường'
     case 'commune':
       return 'Xã'
+    case 'township':
+      return 'Thị trấn'
     case 'special_zone':
       return 'Đặc khu'
     default:
@@ -33,6 +36,7 @@ function adminTypeLabel(adminType: string): string {
 
 export function WardList({ province, wards }: WardListProps) {
   const [query, setQuery] = useState('')
+  const temporalLink = useTemporalLink()
   const normalizedQuery = slugifyVietnamese(query)
 
   const filteredWards = useMemo(() => {
@@ -52,7 +56,7 @@ export function WardList({ province, wards }: WardListProps) {
       <div className="section-heading section-heading-row">
         <div>
           <span className="eyebrow">Đơn vị trực thuộc</span>
-          <h2 id="ward-list-title">Danh sách xã, phường</h2>
+          <h2 id="ward-list-title">Danh sách đơn vị cấp xã</h2>
         </div>
         <span className="result-count">
           {filteredWards.length}/{wards.length} kết quả
@@ -60,12 +64,12 @@ export function WardList({ province, wards }: WardListProps) {
       </div>
 
       <label className="directory-filter">
-        <span className="sr-only">Tìm xã, phường trong tỉnh</span>
+        <span className="sr-only">Tìm đơn vị cấp xã trong tỉnh</span>
         <input
           type="search"
           value={query}
           onChange={(event) => setQuery(event.target.value)}
-          placeholder="Tìm theo tên hoặc mã xã/phường"
+          placeholder="Tìm theo tên hoặc mã đơn vị"
         />
       </label>
 
@@ -75,12 +79,12 @@ export function WardList({ province, wards }: WardListProps) {
             <Link
               className="ward-card"
               key={ward.id}
-              to={wardPath(
+              to={temporalLink(wardPath(
                 province.code,
                 province.name,
                 ward.code,
                 ward.name,
-              )}
+              ))}
             >
               <span>
                 <strong>{ward.full_name}</strong>
@@ -95,8 +99,8 @@ export function WardList({ province, wards }: WardListProps) {
       ) : (
         <p className="empty-panel">
           {wards.length === 0
-            ? 'Phiên bản địa giới này chưa có dữ liệu xã/phường.'
-            : 'Không tìm thấy xã/phường phù hợp.'}
+            ? 'Phiên bản địa giới này chưa có danh mục đơn vị cấp xã.'
+            : 'Không tìm thấy đơn vị cấp xã phù hợp.'}
         </p>
       )}
     </section>

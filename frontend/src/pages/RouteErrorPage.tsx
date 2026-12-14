@@ -11,9 +11,11 @@ import {
   Link,
   useRouteError,
 } from 'react-router'
+import { useTemporalLink } from '../utils/temporalSelection'
 
 export function RouteErrorPage() {
   const error = useRouteError()
+  const temporalLink = useTemporalLink()
   let title = 'Không tải được trang'
   let message = 'Đã xảy ra lỗi khi tải dữ liệu địa phương.'
 
@@ -32,7 +34,7 @@ export function RouteErrorPage() {
       <span className="eyebrow">Có lỗi xảy ra</span>
       <h1>{title}</h1>
       <p>{message}</p>
-      <Link className="primary-button" to="/dia-phuong">
+      <Link className="primary-button" to={temporalLink('/dia-phuong')}>
         Quay lại danh sách địa phương
       </Link>
     </main>

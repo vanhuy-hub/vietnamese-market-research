@@ -43,6 +43,11 @@ type GeographyRepository interface {
 		boundarySetID int64,
 	) (domains.GeographySummary, error)
 
+	GetProvinceBoundaryMap(
+		ctx context.Context,
+		boundarySetID int64,
+	) (string, error)
+
 	ListProvinces(
 		ctx context.Context,
 		boundarySetID int64,
@@ -582,4 +587,20 @@ func provinceNotFoundError() error {
 		http.StatusNotFound,
 		nil,
 	)
+}
+
+func (service *GeographyService) GetProvinceBoundaryMap(
+	ctx context.Context,
+	boundaryCode string,
+) (string, error) {
+	boundarySetID, err := service.resolveBoundarySetID(ctx, boundaryCode)
+	if err != nil {
+		return "", err
+	}
+
+	layer, err := service.repository.GetProvinceBoundaryMap(ctx, boundarySetID)
+	if err != nil {
+		return "", fmt.Errorf("get province boundary map: %w", err)
+	}
+	return layer, nil
 }

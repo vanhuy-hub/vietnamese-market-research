@@ -233,6 +233,7 @@ func (repository *GeographyRepository) GetProvinceByCode(
 			PostalCodePrefix: nonBlankStringPointer(row.PostalCodePrefix),
 			CommuneCount:     row.CommuneCount,
 			WardCount:        row.WardCount,
+			TownshipCount:    row.TownshipCount,
 			SpecialZoneCount: row.SpecialZoneCount,
 			TotalChildren:    row.TotalChildren,
 		},
@@ -505,6 +506,7 @@ func provinceSummaryFromListRow(
 		PostalCodePrefix: nonBlankStringPointer(row.PostalCodePrefix),
 		CommuneCount:     row.CommuneCount,
 		WardCount:        row.WardCount,
+		TownshipCount:    row.TownshipCount,
 		SpecialZoneCount: row.SpecialZoneCount,
 		TotalChildren:    row.TotalChildren,
 	}
@@ -544,4 +546,12 @@ func validGeoJSON(
 	}
 
 	return geometry, nil
+}
+
+// GetProvinceBoundaryMap tải toàn bộ lớp cấp tỉnh trong một truy vấn.
+func (repository *GeographyRepository) GetProvinceBoundaryMap(
+	ctx context.Context,
+	boundarySetID int64,
+) (string, error) {
+	return repository.querier.GetProvinceBoundaryMap(ctx, boundarySetID)
 }

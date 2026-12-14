@@ -508,7 +508,8 @@ WITH ranked_candidates AS (
     JOIN gis.admin_areas AS area
         ON area.id = candidate.admin_area_id
        AND area.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
-       AND area.admin_level = 1
+       AND area.admin_level = COALESCE(NULLIF(sqlc.arg(target_admin_level)::smallint, 0), 1)
+       AND (sqlc.arg(parent_area_id)::bigint = 0 OR area.parent_id = sqlc.arg(parent_area_id)::bigint)
     WHERE candidate.indicator_id = sqlc.arg(indicator_id)::bigint
       AND candidate.period_year = sqlc.arg(period_year)::smallint
       AND candidate.extra_dimensions = '{}'::jsonb
@@ -572,6 +573,8 @@ SELECT
     source_area_count,
     expected_source_area_count
 FROM ranked_areas
+WHERE (sqlc.arg(target_area_id)::bigint = 0 OR area_id = sqlc.arg(target_area_id)::bigint)
+  AND (SELECT count(DISTINCT unit) FROM selected_facts) = 1
 ORDER BY
     CASE
         WHEN sqlc.arg(sort_desc)::boolean THEN value
@@ -599,7 +602,8 @@ WITH ranked_candidates AS (
     JOIN gis.admin_areas AS area
         ON area.id = candidate.admin_area_id
        AND area.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
-       AND area.admin_level = 1
+       AND area.admin_level = COALESCE(NULLIF(sqlc.arg(target_admin_level)::smallint, 0), 1)
+       AND (sqlc.arg(parent_area_id)::bigint = 0 OR area.parent_id = sqlc.arg(parent_area_id)::bigint)
     WHERE candidate.indicator_id = sqlc.arg(indicator_id)::bigint
       AND candidate.period_year = sqlc.arg(period_year)::smallint
       AND candidate.extra_dimensions = '{}'::jsonb
@@ -668,7 +672,8 @@ ranked_candidates AS (
     JOIN gis.admin_areas AS area
         ON area.id = candidate.admin_area_id
        AND area.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
-       AND area.admin_level = 1
+       AND area.admin_level = COALESCE(NULLIF(sqlc.arg(target_admin_level)::smallint, 0), 1)
+       AND (sqlc.arg(parent_area_id)::bigint = 0 OR area.parent_id = sqlc.arg(parent_area_id)::bigint)
     JOIN requested_indicators AS requested_indicator
         ON requested_indicator.id = candidate.indicator_id
     WHERE candidate.period_year = sqlc.arg(period_year)::smallint
@@ -696,10 +701,12 @@ matched_areas AS (
         ON fact.admin_area_id = area.id
        AND fact.indicator_id = criterion_indicator.id
     WHERE area.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
-      AND area.admin_level = 1
+      AND area.admin_level = COALESCE(NULLIF(sqlc.arg(target_admin_level)::smallint, 0), 1)
+       AND (sqlc.arg(parent_area_id)::bigint = 0 OR area.parent_id = sqlc.arg(parent_area_id)::bigint)
     GROUP BY area.id, area.code, area.name, area.source_properties
     HAVING BOOL_AND(
         fact.id IS NOT NULL
+        AND (SELECT count(DISTINCT c.unit) FROM latest_candidates c WHERE c.indicator_id = criterion_indicator.id) = 1
         AND CASE criterion.operator
             WHEN 'gte' THEN fact.value >= criterion.threshold
             WHEN 'lte' THEN fact.value <= criterion.threshold

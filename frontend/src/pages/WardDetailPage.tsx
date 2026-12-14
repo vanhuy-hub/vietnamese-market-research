@@ -2,7 +2,7 @@
  * Trang hồ sơ một xã/phường/đặc khu trong đúng tỉnh cha.
  *
  * Input: WardDetail do nested backend endpoint xác minh provinceCode/wardCode.
- * Output: breadcrumb, polygon và thông tin hành chính cấp xã.
+ * Output: thông tin hành chính, ranh giới và hai bản đồ chuyên đề OSM cấp xã.
  * Logic lõi: không suy diễn chỉ tiêu kinh tế từ cấp tỉnh; trường chưa có dữ liệu
  * được biểu diễn rõ để tránh gây hiểu nhầm.
  * Thư viện: React Router và MarketMap.
@@ -10,8 +10,10 @@
 import { Link, useLoaderData } from 'react-router'
 
 import { AdministrativeMap } from '../components/AdministrativeMap'
-import type { WardDetail } from '../types/geography'
+import { AreaSpatialSections } from '../components/AreaSpatialSections'
+import type { AdminAreaDetail, WardDetail } from '../types/geography'
 import { provincePath } from '../utils/geographyPath'
+import { useTemporalLink } from '../utils/temporalSelection'
 
 interface WardLoaderData {
   ward: WardDetail
@@ -23,6 +25,10 @@ const numberFormatter = new Intl.NumberFormat('vi-VN', {
 
 export function WardDetailPage() {
   const { ward } = useLoaderData() as WardLoaderData
+  const temporalLink = useTemporalLink()
+  const mappedWard: AdminAreaDetail | null = ward.geometry
+    ? { ...ward, geometry: ward.geometry }
+    : null
   const accessToken = import.meta.env.WEMAP_ACCESS_TOKEN ?? ''
   const parentCode = ward.parent_code ?? ''
   const parentName = ward.parent_name ?? 'Địa phương cấp tỉnh'
@@ -30,12 +36,12 @@ export function WardDetailPage() {
   return (
     <>
       <nav className="breadcrumbs" aria-label="Breadcrumb">
-        <Link to="/">Trang chủ</Link>
+        <Link to={temporalLink("/")}>Trang chủ</Link>
         <span>/</span>
-        <Link to="/dia-phuong">Địa phương</Link>
+        <Link to={temporalLink("/dia-phuong")}>Địa phương</Link>
         <span>/</span>
         {parentCode ? (
-          <Link to={provincePath(parentCode, parentName)}>{parentName}</Link>
+          <Link to={temporalLink(provincePath(parentCode, parentName))}>{parentName}</Link>
         ) : (
           <span>{parentName}</span>
         )}
@@ -51,7 +57,7 @@ export function WardDetailPage() {
         </div>
         <div className="area-hero-meta">
           <span className="area-code-badge">Mã {ward.code}</span>
-          <span className="area-boundary-badge">Địa giới đang áp dụng</span>
+          <span className="area-boundary-badge">{ward.boundary_name}</span>
         </div>
       </header>
 
@@ -98,8 +104,12 @@ export function WardDetailPage() {
           </div>
 
           <div className="map-panel map-panel-detail">
-            {accessToken ? (
-              <AdministrativeMap accessToken={accessToken} focusedArea={ward} />
+            {!mappedWard ? (
+              <div className="map-unavailable">
+                Chưa có dữ liệu hình học của {ward.full_name} trong địa giới {ward.boundary_name}.
+              </div>
+            ) : accessToken ? (
+              <AdministrativeMap accessToken={accessToken} focusedArea={mappedWard} />
             ) : (
               <div className="map-unavailable">
                 Thiếu WEMAP_ACCESS_TOKEN nên chưa thể hiển thị bản đồ.
@@ -134,18 +144,34 @@ export function WardDetailPage() {
                 <dd>{ward.postal_code}</dd>
               </div>
             )}
-            <div>
-              <dt>Tọa độ đại diện</dt>
-              <dd>
-                {ward.center[0].toFixed(6)}, {ward.center[1].toFixed(6)}
-              </dd>
-            </div>
+            {mappedWard && (
+              <div>
+                <dt>Tọa độ đại diện</dt>
+                <dd>
+                  {mappedWard.center[0].toFixed(6)}, {mappedWard.center[1].toFixed(6)}
+                </dd>
+              </div>
+            )}
           </dl>
           <p className="data-warning">
-            Chưa có dữ liệu thống kê kinh tế cấp xã đã được kiểm chứng.
+            Dữ liệu bản đồ và số liệu thống kê là hai nguồn riêng. Không dùng số liệu
+            cấp tỉnh thay cho số liệu của địa phương này.
           </p>
         </aside>
       </section>
+
+      {mappedWard ? (
+        <AreaSpatialSections
+          key={`${ward.boundary_code}:${ward.id}`}
+          accessToken={accessToken}
+          area={mappedWard}
+        />
+      ) : (
+        <p className="spatial-sections-loading">
+          Chưa thể gắn lớp bản đồ OpenStreetMap với địa phương này vì chưa có dữ liệu hình học
+          trong bộ địa giới đã chọn. Không dùng ranh giới của bộ địa giới khác thay thế.
+        </p>
+      )}
     </>
   )
 }

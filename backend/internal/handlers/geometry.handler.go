@@ -6,6 +6,7 @@ import (
 	"app/internal/dto/response"
 	"app/internal/services"
 	"app/internal/utils"
+	"encoding/json"
 	"net/http"
 	"strconv"
 
@@ -46,9 +47,22 @@ func (handler *GeographyHandler) SearchAdminAreas(
 		return
 	}
 
+	boundaryCode := searchRequest.BoundaryCode
+	if date := ctx.Query("boundary_as_of"); date != "" {
+		boundary, err := handler.service.ResolveBoundarySetAtDate(ctx.Request.Context(), date)
+		if err != nil {
+			handler.abortWithError(ctx, err)
+			return
+		}
+		if boundaryCode != "" && boundaryCode != boundary.Code {
+			handler.abortWithError(ctx, utils.NewAppError("BOUNDARY_DATE_MISMATCH", "Bộ địa giới không khớp ngày yêu cầu.", http.StatusUnprocessableEntity, nil))
+			return
+		}
+		boundaryCode = boundary.Code
+	}
 	results, err := handler.service.SearchAdminAreas(
 		ctx.Request.Context(),
-		searchRequest.BoundaryCode,
+		boundaryCode,
 		domains.AdminAreaSearchFilter{
 			Name:   searchRequest.Name,
 			Limit:  searchRequest.Limit,
@@ -357,6 +371,7 @@ func provinceSummaryResponse(
 		PostalCodePrefix: value.PostalCodePrefix,
 		CommuneCount:     value.CommuneCount,
 		WardCount:        value.WardCount,
+		TownshipCount:    value.TownshipCount,
 		SpecialZoneCount: value.SpecialZoneCount,
 		TotalChildren:    value.TotalChildren,
 	}
@@ -412,4 +427,16 @@ func (handler *GeographyHandler) ListBoundarySets(
 	}
 
 	ctx.JSON(http.StatusOK, response.Success(items))
+}
+
+func (handler *GeographyHandler) GetProvinceBoundaryMap(ctx *gin.Context) {
+	layer, err := handler.service.GetProvinceBoundaryMap(
+		ctx.Request.Context(),
+		ctx.Query("boundary_code"),
+	)
+	if err != nil {
+		handler.abortWithError(ctx, err)
+		return
+	}
+	ctx.JSON(http.StatusOK, response.Success(json.RawMessage(layer)))
 }

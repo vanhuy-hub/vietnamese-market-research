@@ -1,0 +1,23 @@
+.province-legal { min-width: 0; }
+.province-legal__group ul { display: grid; gap: .65rem; padding: 0; list-style: none; }
+.province-legal__group li, .province-legal__reader { padding: .8rem 1rem; border: 1px solid #dce8df; border-radius: 12px; background: #fff; }
+.province-legal__meta { margin: .4rem 0; color: #475a51; font-size: .9rem; }
+.province-legal button { padding: .42rem .64rem; border: 1px solid #b7c9bd; border-radius: 7px; color: #145333; background: #f5faf6; text-align: left; cursor: pointer; overflow-wrap: anywhere; font: inherit; }
+.province-legal button:not(:disabled):hover, .province-legal button[aria-current=true], .province-legal button[aria-pressed=true] { background: #dcefe0; }
+.province-legal button:disabled { opacity: .65; cursor: default; }
+.province-legal :is(button,a,textarea,[tabindex]):focus-visible { outline: 2px solid #197144; outline-offset: 2px; }
+.province-legal__layout { display: grid; grid-template-columns: minmax(10rem, 1fr) minmax(0, 3fr); gap: 1rem; margin-top: 1rem; }
+.province-legal__outline { display: flex; flex-direction: column; gap: .35rem; max-height: 26rem; overflow: auto; padding: 4px; }
+.province-legal__reading { min-width: 0; max-height: 34rem; overflow: auto; padding: .75rem; background: #f7faf8; border-radius: 8px; }
+.province-legal__reading article > p { white-space: pre-wrap; overflow-wrap: anywhere; }
+.province-legal__reading article + article { border-top: 1px solid #dce8df; padding-top: .8rem; }
+.province-legal__actions { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; }
+.province-legal__ask { margin-top: 1rem; border-top: 1px solid #dce8df; padding-top: 1rem; }
+.province-legal form { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; margin-top: .75rem; }
+.province-legal form label { flex: 1 1 14rem; display: grid; gap: .35rem; }
+.province-legal textarea { width: 100%; resize: vertical; font: inherit; padding: .5rem; }
+.province-legal__answer { max-width: none; }
+@media(max-width: 700px) {
+  .province-legal__layout { grid-template-columns: 1fr; }
+  .province-legal__outline { max-height: 10rem; }
+}

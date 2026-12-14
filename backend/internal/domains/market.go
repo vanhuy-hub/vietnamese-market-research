@@ -205,6 +205,9 @@ type MarketMapLayerResult struct {
 }
 
 type MarketRankingFilter struct {
+	AdminLevel int16
+	ParentAreaID int64
+	TargetAreaID int64
 	BoundarySetID int64
 	IndicatorID   int64
 	Year          int16
@@ -253,6 +256,8 @@ type ScreeningSort struct {
 }
 
 type ScreeningFilter struct {
+	AdminLevel int16
+	ParentAreaID int64
 	BoundarySetID int64
 	Year          int16
 	Criteria      []ScreeningCriterion

@@ -17,11 +17,13 @@ import {
 
 import App from '../App'
 import {
+  GeographyRequestError,
   getGeographySummary,
-  getStoredBoundaryCode,
+  getBoundaryCodeForSearch,
   getProvinceByCode,
   getProvinceWardBoundaries,
   getWardByProvinceAndCode,
+  listBoundarySets,
   listProvinces,
   listProvinceWards,
 } from '../api/geographyApi'
@@ -41,19 +43,23 @@ import {
 } from '../utils/geographyPath'
 
 async function directoryLoader({ request }: LoaderFunctionArgs) {
+  const boundaryCode = getBoundaryCodeForSearch(new URL(request.url).search)
   const [summary, provinces] = await Promise.all([
-    getGeographySummary(request.signal),
-    listProvinces(request.signal),
+    getGeographySummary(request.signal, boundaryCode),
+    listProvinces(request.signal, boundaryCode),
   ])
 
   return { summary, provinces }
 }
 
 async function homeLoader({ request }: LoaderFunctionArgs) {
-  const [summary, provinces] = await Promise.all([
-    getGeographySummary(request.signal),
-    listProvinces(request.signal),
+  const boundaryCode = getBoundaryCodeForSearch(new URL(request.url).search)
+  const [summary, provinces, boundarySets] = await Promise.all([
+    getGeographySummary(request.signal, boundaryCode),
+    listProvinces(request.signal, boundaryCode),
+    listBoundarySets(request.signal).catch(() => []),
   ])
+  const effectiveBoundaryCode = boundaryCode || boundarySets.find(({ is_active }) => is_active)?.code || ''
 
   const referenceProvince = provinces[0]
   if (!referenceProvince) {
@@ -62,7 +68,7 @@ async function homeLoader({ request }: LoaderFunctionArgs) {
       provinces,
       marketYears: [],
       availableIndicators: [],
-      boundaryCode: getStoredBoundaryCode(),
+      boundaryCode: effectiveBoundaryCode,
     }
   }
 
@@ -84,7 +90,7 @@ async function homeLoader({ request }: LoaderFunctionArgs) {
     boundaryCode:
       availableYears?.area.boundary_code ??
       availableIndicators?.area.boundary_code ??
-      getStoredBoundaryCode(),
+      effectiveBoundaryCode,
   }
 }
 
@@ -92,6 +98,7 @@ async function provinceLoader({ params, request }: LoaderFunctionArgs) {
   const provinceCode = codeFromRouteKey(params.provinceKey)
   const requestURL = new URL(request.url)
   const requestedYear = Number(requestURL.searchParams.get('year'))
+  const boundaryCode = getBoundaryCodeForSearch(requestURL.search)
 
   if (!provinceCode) {
     throw new Response('Mã tỉnh/thành phố trong URL không hợp lệ.', {
@@ -100,9 +107,9 @@ async function provinceLoader({ params, request }: LoaderFunctionArgs) {
   }
 
   const [province, wards, wardBoundaries] = await Promise.all([
-    getProvinceByCode(provinceCode, request.signal),
-    listProvinceWards(provinceCode, request.signal),
-    getProvinceWardBoundaries(provinceCode, request.signal),
+    getProvinceByCode(provinceCode, request.signal, boundaryCode),
+    listProvinceWards(provinceCode, request.signal, boundaryCode),
+    getProvinceWardBoundaries(provinceCode, request.signal, boundaryCode),
   ])
 
   const canonicalKey = areaRouteKey(province.code, province.name)
@@ -141,6 +148,8 @@ async function provinceLoader({ params, request }: LoaderFunctionArgs) {
 async function wardLoader({ params, request }: LoaderFunctionArgs) {
   const provinceCode = codeFromRouteKey(params.provinceKey)
   const wardCode = codeFromRouteKey(params.wardKey)
+  const requestURL = new URL(request.url)
+  const boundaryCode = getBoundaryCodeForSearch(requestURL.search)
 
   if (!provinceCode || !wardCode) {
     throw new Response('Mã tỉnh hoặc mã xã/phường trong URL không hợp lệ.', {
@@ -152,7 +161,16 @@ async function wardLoader({ params, request }: LoaderFunctionArgs) {
     provinceCode,
     wardCode,
     request.signal,
-  )
+    boundaryCode,
+  ).catch((error: unknown) => {
+    if (error instanceof GeographyRequestError && error.status === 404) {
+      throw new Response(
+        'Không tìm thấy xã/phường này trong bộ địa giới đã chọn. Hãy tìm theo tên hoặc mã trong danh bạ của bộ đó.',
+        { status: 404 },
+      )
+    }
+    throw error
+  })
 
   const parentCode = ward.parent_code ?? provinceCode
   const parentName = ward.parent_name ?? 'dia-phuong'
@@ -167,7 +185,7 @@ async function wardLoader({ params, request }: LoaderFunctionArgs) {
     params.provinceKey !== areaRouteKey(parentCode, parentName) ||
     params.wardKey !== areaRouteKey(ward.code, ward.name)
   ) {
-    return redirect(canonicalPath)
+    return redirect(canonicalPath + requestURL.search)
   }
 
   return { ward }
@@ -182,6 +200,7 @@ export const router = createBrowserRouter([
       {
         index: true,
         loader: homeLoader,
+        ErrorBoundary: RouteErrorPage,
         lazy: async () => {
           const { HomePage } = await import('../pages/HomePage')
           return { Component: HomePage }
@@ -190,11 +209,24 @@ export const router = createBrowserRouter([
       {
         path: 'dia-phuong',
         loader: directoryLoader,
+        ErrorBoundary: RouteErrorPage,
         Component: ProvinceDirectoryPage,
       },
       {
         path: 'dia-phuong/:provinceKey',
         loader: provinceLoader,
+        shouldRevalidate: ({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }) => {
+          if (!formMethod && currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) {
+            const prev = new URLSearchParams(currentUrl.search)
+            const next = new URLSearchParams(nextUrl.search)
+            const tabChanged = prev.get('tab') !== next.get('tab')
+            prev.delete('tab')
+            next.delete('tab')
+            if (tabChanged && prev.toString() === next.toString()) return false
+          }
+          return defaultShouldRevalidate
+        },
+        ErrorBoundary: RouteErrorPage,
         lazy: async () => {
           const { ProvinceDetailPage } = await import(
             '../pages/ProvinceDetailPage'
@@ -205,6 +237,7 @@ export const router = createBrowserRouter([
       {
         path: 'dia-phuong/:provinceKey/:wardKey',
         loader: wardLoader,
+        ErrorBoundary: RouteErrorPage,
         lazy: async () => {
           const { WardDetailPage } = await import('../pages/WardDetailPage')
           return { Component: WardDetailPage }

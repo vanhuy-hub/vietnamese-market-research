@@ -9,6 +9,7 @@ import (
 	"fmt"
 
 	"github.com/jackc/pgx/v5/pgtype"
+	"github.com/pgvector/pgvector-go"
 )
 
 type AccountStatus string
@@ -176,6 +177,12 @@ type CatalogIndicatorAggregationRule struct {
 	WeightIndicatorID      *int64
 }
 
+type CatalogIndicatorAlias struct {
+	IndicatorID     int64
+	Alias           string
+	NormalizedAlias string
+}
+
 // Định nghĩa có phiên bản cho score và các chỉ tiêu dẫn xuất có lineage.
 type CatalogMarketScoreDefinition struct {
 	ID                int64
@@ -197,6 +204,33 @@ type CatalogSource struct {
 	Metadata  []byte
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type ChatConversation struct {
+	ID        pgtype.UUID
+	UserID    pgtype.UUID
+	Title     string
+	CreatedAt pgtype.Timestamptz
+	UpdatedAt pgtype.Timestamptz
+}
+
+type ChatConversationState struct {
+	ConversationID pgtype.UUID
+	Version        int64
+	State          []byte
+	UpdatedAt      pgtype.Timestamptz
+}
+
+type ChatMessage struct {
+	ID               int64
+	ConversationID   pgtype.UUID
+	Role             string
+	Content          string
+	Citations        []byte
+	CreatedAt        pgtype.Timestamptz
+	ClientMessageID  pgtype.UUID
+	ReplyToMessageID *int64
+	AssistantResult  []byte
 }
 
 // Administrative areas and their MultiPolygon boundaries.
@@ -254,6 +288,18 @@ type GisAdminAreaCrosswalkSet struct {
 	UpdatedAt     pgtype.Timestamptz
 }
 
+type GisBoundaryPeriod struct {
+	ID            int64
+	Code          string
+	Name          string
+	SourceName    string
+	SourceUrl     *string
+	Srid          int32
+	IsActive      bool
+	EffectiveFrom interface{}
+	EffectiveTo   interface{}
+}
+
 // Versions of Vietnamese administrative boundaries.
 type GisBoundarySet struct {
 	ID            int64
@@ -268,6 +314,16 @@ type GisBoundarySet struct {
 	IsActive      bool
 	Metadata      []byte
 	CreatedAt     pgtype.Timestamptz
+}
+
+// Separates current feature imports from reusable intersection projections onto one or more boundary versions.
+type GisOsmCurrentBoundaryLink struct {
+	BoundarySetID     int64
+	ImportRunID       int64
+	LinkedAdminLevels []int16
+	ProvinceLinkCount int64
+	WardLinkCount     int64
+	RebuiltAt         pgtype.Timestamptz
 }
 
 // Selected OpenStreetMap infrastructure, amenities, natural resources and extraction sites used by map layers and area summaries.
@@ -315,6 +371,30 @@ type GisOsmImportRun struct {
 	CreatedAt            pgtype.Timestamptz
 	// Version of the Flex selection and normalization logic; bump it to reprocess the same PBF safely.
 	ProcessorVersion string
+}
+
+// Dated archive captured from verified, staged OSM extracts; observed_on is the source date, not ingestion time.
+type GisOsmSnapshot struct {
+	ID               int64
+	SourceID         int64
+	SourceSnapshot   string
+	SourceSha256     string
+	ProcessorVersion string
+	ObservedOn       pgtype.Date
+	FeatureCount     int64
+	RecordedAt       pgtype.Timestamptz
+}
+
+// Append-only point-in-time feature payload. Live feature updates never overwrite archive rows.
+type GisOsmSnapshotFeature struct {
+	SnapshotID  int64
+	OsmType     string
+	OsmID       int64
+	FeatureType string
+	Subtype     *string
+	Name        *string
+	Tags        []byte
+	Geom        interface{}
 }
 
 type GoldDerivedIndicatorValue struct {
@@ -433,6 +513,85 @@ type GuestSession struct {
 	RevokedAt         pgtype.Timestamptz
 	ConvertedUserID   pgtype.UUID
 	CreatedAt         pgtype.Timestamptz
+}
+
+// Vector embedding theo từng model cho các legal chunk.
+type RagChunkEmbedding struct {
+	ChunkID         string
+	ModelName       string
+	ModelDimensions int32
+	ContentSha256   string
+	Embedding       *pgvector.Vector
+	EmbeddedAt      pgtype.Timestamptz
+	// SHA-256 của toàn bộ embedding recipe: version, model, dimensions và exact input.
+	EmbeddingInputSha256   *string
+	EmbeddingRecipeVersion *string
+}
+
+type RagDocumentAlias struct {
+	DocumentID      string
+	Alias           string
+	NormalizedAlias string
+}
+
+// Phạm vi hành chính áp dụng của văn bản pháp lý.
+type RagDocumentScope struct {
+	DocumentID           string
+	AdminAreaID          *int64
+	AppliesToDescendants bool
+	OriginalScopeLabel   *string
+	CreatedAt            pgtype.Timestamptz
+	UpdatedAt            pgtype.Timestamptz
+	ID                   *int64
+	ScopeKind            string
+	AppliesFrom          pgtype.Date
+	AppliesTo            pgtype.Date
+	// Verified legal source for later applicability to this precise geography. Never backfilled from a crosswalk.
+	ApplicabilitySourceUrl *string
+}
+
+// Các đoạn văn bản pháp lý đã được chia theo Điều, Khoản và Điểm.
+type RagLegalChunk struct {
+	ID            string
+	DocumentID    string
+	ArticleNumber *string
+	ArticleTitle  *string
+	ClauseNumber  *string
+	PointFrom     *string
+	PointTo       *string
+	ChunkType     string
+	Content       string
+	EmbeddingText string
+	TokenCount    int32
+	ContentSha256 string
+	CreatedAt     pgtype.Timestamptz
+	UpdatedAt     pgtype.Timestamptz
+	PageFrom      *int32
+	PageTo        *int32
+}
+
+// Metadata, nguồn gốc và tình trạng hiệu lực của văn bản pháp lý.
+type RagLegalDocument struct {
+	ID               string
+	DocumentNumber   string
+	Title            string
+	DocumentType     string
+	IssuerName       *string
+	ValidityStatus   string
+	IssuedAt         pgtype.Date
+	EffectiveFrom    pgtype.Date
+	EffectiveTo      pgtype.Date
+	SourceUrl        *string
+	SourceFile       *string
+	SourceSha256     *string
+	StatusVerifiedAt pgtype.Timestamptz
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+	// pending: đang import; ready: được phép tìm kiếm; failed: lần import gần nhất thất bại.
+	IngestionStatus      string
+	IngestionStartedAt   pgtype.Timestamptz
+	IngestionCompletedAt pgtype.Timestamptz
+	IngestionError       *string
 }
 
 type RefreshSession struct {

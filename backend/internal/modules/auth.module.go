@@ -20,6 +20,7 @@ type AuthModule struct {
 	router  routes.Router
 	handler *handlers.AuthHandler
 	service services.IAuthService
+	tokenManager *security.TokenManager
 }
 
 func NewAuthModule(
@@ -125,9 +126,14 @@ func NewAuthModule(
 		router:  authRouter,
 		handler: authHandler,
 		service: authService,
+		tokenManager: tokenManager,
 	}, nil
 }
 
 func (module *AuthModule) Router() routes.Router {
 	return module.router
+}
+
+func (module *AuthModule) TokenManager() *security.TokenManager {
+	return module.tokenManager
 }

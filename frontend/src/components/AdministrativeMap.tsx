@@ -228,6 +228,7 @@ export function AdministrativeMap({
   }, [mapReady, selectedWard])
 
   const wardCount = wardBoundaries?.features.length ?? 0
+  const isWardDetail = focusedArea.admin_level === 3
 
   return (
     <div className="administrative-map-shell">
@@ -238,7 +239,9 @@ export function AdministrativeMap({
       />
       <div className="administrative-map-status" aria-live="polite">
         <strong>{selectedWard?.full_name ?? hoveredWard ?? focusedArea.full_name}</strong>
-        <span>{selectedWard
+        <span>{isWardDetail
+          ? `Ranh giới ${focusedArea.full_name}`
+          : selectedWard
           ? selectedWard.admin_type === 'ward'
             ? 'Phường thuộc địa phương đang xem'
             : selectedWard.admin_type === 'special_zone'
@@ -258,11 +261,13 @@ export function AdministrativeMap({
           </button>
         )}
       </div>
-      <div className="administrative-map-legend" aria-label="Chú giải hành chính">
-        <span><i className="is-commune" />Xã</span>
-        <span><i className="is-ward" />Phường</span>
-        <span><i className="is-special-zone" />Đặc khu</span>
-      </div>
+      {!isWardDetail && (
+        <div className="administrative-map-legend" aria-label="Chú giải hành chính">
+          <span><i className="is-commune" />Xã</span>
+          <span><i className="is-ward" />Phường</span>
+          <span><i className="is-special-zone" />Đặc khu</span>
+        </div>
+      )}
     </div>
   )
 }

@@ -64,6 +64,7 @@ func (repository *OSMRepository) ListFeatures(
 	rows, err := repository.querier.ListOSMFeatures(
 		ctx,
 		dbgen.ListOSMFeaturesParams{
+			OsmTypeRules:      domains.OSMTypeRulesJSON(),
 			ResultLimit:       filter.Limit,
 			MinLongitude:      filter.BBox.MinLongitude,
 			MinLatitude:       filter.BBox.MinLatitude,
@@ -89,7 +90,7 @@ func (repository *OSMRepository) ListFeatures(
 			ID:             row.ID,
 			OSMType:        row.OsmType,
 			OSMID:          row.OsmID,
-			FeatureType:    row.FeatureType,
+			FeatureType:    domains.CanonicalOSMType(row.FeatureType, row.Subtype),
 			Subtype:        row.Subtype,
 			Name:           row.Name,
 			SourceSnapshot: row.SourceSnapshot,
@@ -138,7 +139,7 @@ func (repository *OSMRepository) GetFeatureByID(
 			ID:             row.ID,
 			OSMType:        row.OsmType,
 			OSMID:          row.OsmID,
-			FeatureType:    row.FeatureType,
+			FeatureType:    domains.CanonicalOSMType(row.FeatureType, row.Subtype),
 			Subtype:        row.Subtype,
 			Name:           row.Name,
 			SourceSnapshot: row.SourceSnapshot,
@@ -158,6 +159,7 @@ func (repository *OSMRepository) GetSummaryByArea(
 		dbgen.GetOSMSummaryByAreaParams{
 			BoundarySetID: boundarySetID,
 			AreaID:        area.ID,
+			OsmTypeRules:  domains.OSMTypeRulesJSON(),
 		},
 	)
 	if err != nil {
@@ -173,6 +175,7 @@ func (repository *OSMRepository) GetSummaryByArea(
 		item := domains.OSMSummaryItem{
 			FeatureType:  row.FeatureType,
 			FeatureCount: row.FeatureCount,
+			SourceSnapshot: row.SourceSnapshot,
 		}
 		if row.FeatureType == string(domains.OSMMajorRoad) ||
 			row.FeatureType == string(domains.OSMRailway) ||
@@ -192,8 +195,14 @@ func (repository *OSMRepository) GetSummaryByArea(
 			item.AreaKM2 = &area
 		}
 		result.Items = append(result.Items, item)
-		if result.Snapshot == "" {
-			result.Snapshot = row.SourceSnapshot
+	}
+	if len(rows) > 0 {
+		result.Snapshot = rows[0].SourceSnapshot
+		for _, row := range rows[1:] {
+			if row.SourceSnapshot != result.Snapshot {
+				result.Snapshot = ""
+				break
+			}
 		}
 	}
 	return result, nil

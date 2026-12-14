@@ -26,6 +26,8 @@ var osmLayerCatalog = []domains.OSMLayerDefinition{
 	{Code: domains.OSMAirport, Group: domains.OSMGroupInfrastructure, Name: "Sân bay", Geometry: "mixed", Measurement: domains.OSMMeasurementCount, Color: "#7c3aed", MinimumZoom: 5, DefaultVisible: true},
 	{Code: domains.OSMPort, Group: domains.OSMGroupInfrastructure, Name: "Cảng và bến", Geometry: "mixed", Measurement: domains.OSMMeasurementCount, Color: "#0369a1", MinimumZoom: 6, DefaultVisible: true},
 	{Code: domains.OSMMajorRoad, Group: domains.OSMGroupInfrastructure, Name: "Đường bộ", Geometry: "line", Measurement: domains.OSMMeasurementLengthKM, Color: "#ea580c", MinimumZoom: 6, DefaultVisible: true},
+	{Code: domains.OSMRailwayStation, Group: domains.OSMGroupInfrastructure, Name: "Ga đường sắt", Geometry: "point", Measurement: domains.OSMMeasurementCount, Color: "#4338ca", MinimumZoom: 9, DefaultVisible: false},
+	{Code: domains.OSMUniversity, Group: domains.OSMGroupInfrastructure, Name: "Trường đại học", Geometry: "point", Measurement: domains.OSMMeasurementCount, Color: "#7c3aed", MinimumZoom: 10, DefaultVisible: false},
 	{Code: domains.OSMRailway, Group: domains.OSMGroupInfrastructure, Name: "Đường sắt", Geometry: "mixed", Measurement: domains.OSMMeasurementLengthKM, Color: "#475569", MinimumZoom: 6, DefaultVisible: false},
 	{Code: domains.OSMHospital, Group: domains.OSMGroupInfrastructure, Name: "Bệnh viện", Geometry: "mixed", Measurement: domains.OSMMeasurementCount, Color: "#dc2626", MinimumZoom: 10, DefaultVisible: false},
 	{Code: domains.OSMEducation, Group: domains.OSMGroupInfrastructure, Name: "Trường học", Geometry: "mixed", Measurement: domains.OSMMeasurementCount, Color: "#2563eb", MinimumZoom: 10, DefaultVisible: false},
@@ -401,6 +403,14 @@ func completeOSMSummary(summary domains.OSMSummary) domains.OSMSummary {
 			item = domains.OSMSummaryItem{FeatureType: string(layer.Code)}
 		}
 		items = append(items, item)
+		delete(byType, string(layer.Code))
+	}
+	// A summary must also retain imported feature types without a map layer.
+	for _, item := range summary.Items {
+		if _, exists := byType[item.FeatureType]; exists {
+			items = append(items, item)
+			delete(byType, item.FeatureType)
+		}
 	}
 	summary.Items = items
 	return summary
