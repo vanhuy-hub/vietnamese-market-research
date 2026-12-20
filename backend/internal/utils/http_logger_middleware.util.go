@@ -80,6 +80,10 @@ func GetRequestData(ctx *gin.Context) map[string]any {
 		"content_length": ctx.Request.ContentLength,
 	}
 
+	if ctx.Request.URL.Path == "/api/v1/assistant/guest/messages" {
+		data["body_omitted"] = true
+		return data
+	}
 	if ctx.Request.Body == nil || ctx.Request.ContentLength == 0 {
 		return data
 	}

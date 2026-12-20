@@ -382,11 +382,11 @@ export function AnswerContent({ answer, onChoice, evidenceJump }: {
   )
 }
 
-export function LegalChatWidget() {
+export function LegalChatWidget({ initialOpen = false, onSignIn }: { initialOpen?: boolean; onSignIn?: () => void } = {}) {
   const panelId = useId()
   const titleId = useId()
   const inputId = useId()
-  const [open, setOpen] = useState(false)
+  const [open, setOpen] = useState(initialOpen)
   const [draft, setDraft] = useState('')
   const [turns, setTurns] = useState<Turn[]>(loadGuestTurns)
   const [clearing, setClearing] = useState(false)
@@ -460,7 +460,7 @@ export function LegalChatWidget() {
     active.current = request
     const timeout = window.setTimeout(() => controller.abort('timeout'), ASSISTANT_REQUEST_TIMEOUT_MS)
     try {
-      const answer = await askAssistant(question, controller.signal, state)
+      const answer = await askAssistant(question, controller.signal, state, undefined, true)
       if (active.current === request) updateReply(id, { state: 'answer', answer })
     } catch (error) {
       if (active.current !== request) return
@@ -611,6 +611,7 @@ export function LegalChatWidget() {
               ) : (
                 <>
                   <p className="legal-chat__caption">Lịch sử khách lưu trên thiết bị này</p>
+                  {onSignIn && <button type="button" className="legal-chat__clear-link" disabled={busy} onClick={onSignIn}>Đăng nhập (tùy chọn)</button>}
                   {turns.length > 0 && <button type="button" className="legal-chat__clear-link" onClick={() => setClearing(true)}>Xóa lịch sử</button>}
                 </>
               )}

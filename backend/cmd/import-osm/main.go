@@ -18,7 +18,7 @@ import (
 )
 
 func main() {
-	pbf := flag.String("pbf", "", "path to the Vietnam .osm.pbf source")
+	pbf := flag.String("pbf", "./data/vietnam_osm/vietnam-261201.osm.pbf", "path to the Vietnam .osm.pbf source")
 	boundary := flag.String("boundary-set", "vn_admin_2025_34", "target boundary set code")
 	snapshot := flag.String("snapshot", "", "source snapshot; defaults to PBF filename")
 	snapshotDate := flag.String("snapshot-date", "", "verified source observation date (YYYY-MM-DD), not import date")

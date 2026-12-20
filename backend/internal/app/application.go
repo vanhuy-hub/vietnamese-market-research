@@ -3,6 +3,9 @@ package app
 import (
 	"app/internal/config"
 	"app/internal/logger"
+	"app/internal/mcpbridge"
+	"app/internal/mcpserver"
+	"app/internal/services"
 	"app/internal/middlewares"
 	"app/internal/modules"
 	platformcache "app/internal/platform/cache"
@@ -14,6 +17,7 @@ import (
 	"fmt"
 	"net/http"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/gin-gonic/gin"
@@ -30,6 +34,7 @@ type Application struct {
 	logger       zerolog.Logger
 
 	backgroundTasks []func(context.Context)
+	closeMCP func() error
 }
 
 func NewApplication(
@@ -220,7 +225,58 @@ func NewApplication(
 		databasePool.Close()
 		return nil, fmt.Errorf("create assistant module: %w", err)
 	}
-	chatModule := modules.NewChatModule(databasePool, authModule.TokenManager(), assistantModule.Service())
+	var answerer services.ConversationAnswerer = assistantModule.Service()
+	var closeMCP func() error
+	if strings.EqualFold(strings.TrimSpace(os.Getenv("ASSISTANT_CHAT_ENGINE")), "mcp") {
+		key := strings.TrimSpace(os.Getenv("GOOGLE_API_KEY"))
+		if key == "" { key = strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) }
+		model := strings.TrimSpace(os.Getenv("MCP_ASK_MODEL"))
+		if model == "" { model = strings.TrimSpace(os.Getenv("ASSISTANT_ANSWER_MODEL")) }
+		if key=="" || model=="" {
+			_ = redisClient.Close()
+			databasePool.Close()
+			return nil, errors.New("MCP chat cần GOOGLE_API_KEY và model sinh câu trả lời")
+		}
+		dsn:=strings.TrimSpace(os.Getenv("MCP_DATABASE_URL"))
+		if dsn=="" { dsn=cfg.DatabaseURL }
+		readPool, initErr:=mcpserver.OpenReadPool(startupContext,dsn)
+		if initErr!=nil {
+			_ = redisClient.Close()
+			databasePool.Close()
+			return nil,initErr
+		}
+		server, initErr := mcpserver.NewServer(readPool, key)
+		if initErr != nil {
+			_ = redisClient.Close()
+			databasePool.Close()
+			readPool.Close()
+			return nil, fmt.Errorf("create MCP tool server: %w", initErr)
+		}
+		mcpReadAssistant, initErr:=modules.NewAssistantModule(readPool,key,model)
+		if initErr!=nil {
+			readPool.Close()
+			_ = redisClient.Close()
+			databasePool.Close()
+			return nil, fmt.Errorf("create MCP advisory read service: %w",initErr)
+		}
+		mcpserver.RegisterAdvisory(server, mcpReadAssistant.Service())
+		bridge, cleanup, initErr := mcpbridge.New(startupContext, server, key, model)
+		if initErr != nil {
+			_ = redisClient.Close()
+			databasePool.Close()
+			readPool.Close()
+			return nil, fmt.Errorf("connect MCP chat: %w", initErr)
+		}
+		answerer, closeMCP = bridge, func() error {
+			err:=cleanup()
+			readPool.Close()
+			return err
+		}
+		if strings.EqualFold(strings.TrimSpace(os.Getenv("ASSISTANT_MCP_DEV_CHAT")), "true") {
+			assistantModule.UseGeneralDevAnswerer(bridge)
+		}
+	}
+	chatModule := modules.NewBrowserChatModule(databasePool, authModule.TokenManager(), cfg.CORSAllowedOrigins, answerer)
 
 	moduleSet := []modules.Module{
 		modules.NewHealthModule(),
@@ -228,8 +284,10 @@ func NewApplication(
 		geographyModule,
 		marketModule,
 		osmModule,
+		modules.NewEnterpriseModule(databasePool),
 		modules.NewLegalReaderModule(databasePool),
 		chatModule,
+		modules.NewGuestAssistantModule(assistantModule.Service(), answerer, cfg.Auth.SessionFingerprintSecret),
 	}
 
 	if os.Getenv("ASSISTANT_DEV_ROUTE") == "true" {
@@ -274,6 +332,7 @@ func NewApplication(
 		databasePool: databasePool,
 		redisClient:  redisClient,
 		logger:       appLogger,
+		closeMCP:     closeMCP,
 		backgroundTasks: []func(context.Context){
 			registerRateLimiter.RunCleanup,
 			verifyRateLimiter.RunCleanup,
@@ -336,6 +395,10 @@ func (app *Application) Run(ctx context.Context) error {
 
 func (app *Application) Close() error {
 	var closeErrors []error
+	if app.closeMCP != nil {
+		closeErrors = append(closeErrors, app.closeMCP())
+		app.closeMCP = nil
+	}
 
 	if app.redisClient != nil {
 		if err := app.redisClient.Close(); err != nil {

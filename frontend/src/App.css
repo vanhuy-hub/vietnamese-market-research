@@ -4324,6 +4324,13 @@
   padding: 12px;
 }
 
+.market-ranking-pagination.ward-ranking-jump {
+  margin-top: 0;
+  justify-content: flex-start;
+  border-top: 0;
+  border-bottom: 1px solid #edf1ee;
+}
+
 .market-ranking-pagination button {
   min-height: 34px;
   border: 1px solid #cddbd2;

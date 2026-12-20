@@ -7,6 +7,7 @@
  */
 import { useEffect, useRef, useState } from 'react'
 import type { FeatureCollection, Geometry } from 'geojson'
+import type { MapBBox } from '../types/geography'
 import wemapgl from 'wemap-gl-js'
 import type { GeoJSONSource } from 'wemap-gl-js'
 import 'wemap-gl-js/dist/wemap-gl.css'
@@ -25,6 +26,7 @@ const COLOR_SCALE = ['#e8f5e9', '#b8dfc2', '#72bd8a', '#2f8f58', '#145c37']
 interface StyledProperties extends MarketMapFeatureProperties {
   fill_color: string
   is_selected: boolean
+  is_focused: boolean
 }
 
 const EMPTY_LAYER: FeatureCollection<Geometry, StyledProperties> = {
@@ -34,7 +36,10 @@ const EMPTY_LAYER: FeatureCollection<Geometry, StyledProperties> = {
 
 interface MarketChoroplethMapProps {
   accessToken: string
-  result: MarketMapLayerResult | null
+  result: Pick<MarketMapLayerResult, 'statistics' | 'layer'> | null
+  viewportBounds?: MapBBox
+  focusedAreaID?: number
+  ariaLabel?: string
   selectedAreaID: number | null
   onSelectArea: (areaID: number) => void
 }
@@ -61,8 +66,9 @@ function valueColor(
 }
 
 function styledLayer(
-  result: MarketMapLayerResult | null,
+  result: Pick<MarketMapLayerResult, 'statistics' | 'layer'> | null,
   selectedAreaID: number | null,
+  focusedAreaID?: number,
 ): FeatureCollection<Geometry, StyledProperties> {
   if (!result) return EMPTY_LAYER
 
@@ -83,6 +89,7 @@ function styledLayer(
               result.statistics.max,
             ),
             is_selected: feature.id === selectedAreaID,
+            is_focused: feature.id === focusedAreaID,
           },
         },
       ]
@@ -95,6 +102,9 @@ export function MarketChoroplethMap({
   result,
   selectedAreaID,
   onSelectArea,
+  viewportBounds,
+  focusedAreaID,
+  ariaLabel = 'Bản đồ so sánh giá trị chỉ tiêu giữa các tỉnh, thành phố',
 }: MarketChoroplethMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null)
   const mapRef = useRef<InstanceType<typeof wemapgl.Map> | null>(null)
@@ -151,11 +161,15 @@ export function MarketChoroplethMap({
             'case',
             ['==', ['get', 'is_selected'], true],
             '#10281d',
+            ['==', ['get', 'is_focused'], true],
+            '#e65100',
             '#ffffff',
           ],
           'line-width': [
             'case',
             ['==', ['get', 'is_selected'], true],
+            3,
+            ['==', ['get', 'is_focused'], true],
             3,
             1.15,
           ],
@@ -195,15 +209,23 @@ export function MarketChoroplethMap({
     if (!map || !mapReady) return
 
     map.getSource<GeoJSONSource>(SOURCE_ID)?.setData(
-      styledLayer(result, selectedAreaID),
+      styledLayer(result, selectedAreaID, focusedAreaID),
     )
-  }, [mapReady, result, selectedAreaID])
+  }, [mapReady, result, selectedAreaID, focusedAreaID])
+
+  useEffect(() => {
+    const map = mapRef.current
+    if (!map || !mapReady || !viewportBounds) return
+    const [minLng, minLat, maxLng, maxLat] = viewportBounds
+    if (![minLng, minLat, maxLng, maxLat].every(Number.isFinite) || minLng >= maxLng || minLat >= maxLat) return
+    map.fitBounds([[minLng, minLat], [maxLng, maxLat]], { padding: 48, duration: 600, maxZoom: 11 })
+  }, [mapReady, viewportBounds])
 
   return (
     <div
       ref={containerRef}
       className="market-comparison-map-canvas"
-      aria-label="Bản đồ so sánh giá trị chỉ tiêu giữa các tỉnh, thành phố"
+      aria-label={ariaLabel}
     />
   )
 }

@@ -16,6 +16,7 @@ import { MarketScreeningSection } from '../components/MarketScreeningSection'
 import { MarketTrendSection } from '../components/MarketTrendSection'
 import { ProvinceKpiSection } from '../components/ProvinceKpiSection'
 import { AreaSpatialSections } from '../components/AreaSpatialSections'
+import { EnterpriseDirectorySection } from '../components/EnterpriseDirectorySection'
 import { WardList } from '../components/WardList'
 import { ProvinceLegalDocuments } from '../features/legal-documents/ProvinceLegalDocuments'
 import {
@@ -52,9 +53,10 @@ export function ProvinceDetailPage() {
   const temporalLink = useTemporalLink()
   const [search] = useSearchParams()
   const isLegalTab = search.get('tab') === 'phap-ly'
-  const profileTab = (legal: boolean) => {
+  const isEnterpriseTab = search.get('tab') === 'doanh-nghiep'
+  const profileTab = (tab?: 'phap-ly' | 'doanh-nghiep') => {
     const target = new URLSearchParams(search)
-    if (legal) target.set('tab', 'phap-ly')
+    if (tab) target.set('tab', tab)
     else target.delete('tab')
     return { search: target.toString() }
   }
@@ -134,11 +136,19 @@ export function ProvinceDetailPage() {
       </header>
 
       <nav className="province-profile-tabs" aria-label="Các mục trong hồ sơ địa phương">
-        <Link to={profileTab(false)} aria-current={!isLegalTab ? 'page' : undefined}>Tổng quan</Link>
-        <Link to={profileTab(true)} aria-current={isLegalTab ? 'page' : undefined}>Pháp lý</Link>
+        <Link to={profileTab()} aria-current={!isLegalTab && !isEnterpriseTab ? 'page' : undefined}>Tổng quan</Link>
+        <Link to={profileTab('phap-ly')} aria-current={isLegalTab ? 'page' : undefined}>Pháp lý</Link>
+        <Link to={profileTab('doanh-nghiep')} aria-current={isEnterpriseTab ? 'page' : undefined}>Doanh nghiệp</Link>
       </nav>
 
-      {isLegalTab ? (
+      {isEnterpriseTab ? (
+        <EnterpriseDirectorySection
+          key={province.boundary_code + ':' + province.id}
+          area={province}
+          accessToken={accessToken}
+          wards={wardBoundaries}
+        />
+      ) : isLegalTab ? (
         <ProvinceLegalDocuments
           key={province.boundary_code + ':' + province.code}
           boundaryCode={province.boundary_code}

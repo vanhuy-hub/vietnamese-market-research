@@ -10,7 +10,7 @@
 import { Link, NavLink, Outlet } from 'react-router'
 
 import { BoundarySetSelector } from './components/BoundarySetSelector'
-import { LegalChatWidget } from './features/legal-chat/LegalChatWidget'
+import { SignedChatEntry } from './features/signed-chat/SignedChatEntry'
 import { useTemporalLink } from './utils/temporalSelection'
 import './App.css'
 
@@ -46,7 +46,7 @@ function App() {
         <span>Dữ liệu địa giới từ PostGIS · Số liệu có ghi nguồn và năm</span>
       </footer>
 
-      <LegalChatWidget />
+      <SignedChatEntry />
     </div>
   )
 }

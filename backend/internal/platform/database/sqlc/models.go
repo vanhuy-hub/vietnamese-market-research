@@ -97,6 +97,53 @@ func (ns NullUserRole) Value() (driver.Value, error) {
 	return string(ns.UserRole), nil
 }
 
+type BusinessEnterprise struct {
+	ID int64
+	// Reported identifier as text; not independently verified.
+	TaxCode       *string
+	Name          string
+	ShortName     *string
+	IndustryCode  *string
+	IndustryName  *string
+	IndustryGroup *string
+	Status        *string
+	// Unknown unless source explicitly supplies establishment date; production start year is distinct.
+	EstablishedDate   pgtype.Date
+	RegisteredAddress *string
+	// Office address from source, not proof of the registered legal address.
+	OfficeAddress    string
+	Source           string
+	SourceKey        string
+	SourceUpdatedAt  pgtype.Timestamptz
+	SourceFile       string
+	SourceSha256     string
+	ImportSnapshotAt pgtype.Timestamptz
+	RawData          []byte
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
+}
+
+type BusinessEnterpriseLocation struct {
+	ID           int64
+	EnterpriseID int64
+	LocationKey  string
+	LocationType string
+	Address      string
+	// Geocoded office candidate; consult location_accuracy and verification_status.
+	Geom          interface{}
+	BoundarySetID int64
+	// Ward covering the candidate point, not proof of enterprise administrative registration.
+	AdminAreaID        int64
+	LocationSource     string
+	LocationAccuracy   string
+	VerificationStatus string
+	LocationEvidence   []byte
+	GeocodedAt         pgtype.Timestamptz
+	ImportSnapshotAt   pgtype.Timestamptz
+	CreatedAt          pgtype.Timestamptz
+	UpdatedAt          pgtype.Timestamptz
+}
+
 type CatalogDataset struct {
 	ID             int64
 	SourceID       int64
@@ -204,6 +251,29 @@ type CatalogSource struct {
 	Metadata  []byte
 	CreatedAt pgtype.Timestamptz
 	UpdatedAt pgtype.Timestamptz
+}
+
+type ChatAdvisoryCandidateResult struct {
+	RunID          pgtype.UUID
+	Ordinal        int32
+	CandidateName  string
+	AssessmentJson []byte
+}
+
+type ChatAdvisoryRun struct {
+	ID                 pgtype.UUID
+	ConversationID     pgtype.UUID
+	AssistantMessageID int64
+	Question           string
+	BriefJson          []byte
+	ProfileCode        string
+	ProfileVersion     string
+	BoundaryCode       string
+	DataYear           *int16
+	LegalAsOf          pgtype.Date
+	EvidenceJson       []byte
+	ScoresJson         []byte
+	CreatedAt          pgtype.Timestamptz
 }
 
 type ChatConversation struct {

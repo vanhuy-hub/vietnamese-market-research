@@ -108,6 +108,7 @@ type WardSummary struct {
 
 	AreaSquareKM *float64 `json:"area_km2"`
 	PostalCode   *string  `json:"postal_code,omitempty"`
+	ComparisonMetrics json.RawMessage `json:"comparison_metrics,omitempty"`
 }
 
 type WardDetail struct {
@@ -119,6 +120,7 @@ type WardDetail struct {
 	Center        [2]float64      `json:"center"`
 	BBox          [4]float64      `json:"bbox"`
 	Geometry      json.RawMessage `json:"geometry"`
+	PopulationSnapshot json.RawMessage `json:"population_snapshot,omitempty"`
 }
 
 // WardBoundaryFeatureCollection tuân theo GeoJSON để có thể truyền trực tiếp

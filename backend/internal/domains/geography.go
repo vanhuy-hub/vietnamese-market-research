@@ -139,6 +139,7 @@ type WardSummary struct {
 
 	AreaSquareKM *float64
 	PostalCode   *string
+	ComparisonMetrics json.RawMessage
 }
 
 // WardBoundary là read model dành riêng cho lớp bản đồ hành chính cấp xã.
@@ -163,4 +164,5 @@ type WardDetail struct {
 	Center   [2]float64
 	BBox     [4]float64
 	Geometry json.RawMessage
+	PopulationSnapshot json.RawMessage
 }

@@ -121,6 +121,7 @@ services:
     init: true
     environment:
       VITE_API_URL: ${VITE_API_URL:-http://localhost:8080}
+      VITE_CHAT_ENGINE: ${VITE_CHAT_ENGINE:-}
       WEMAP_ACCESS_TOKEN: ${WEMAP_ACCESS_TOKEN:-}
       CHOKIDAR_USEPOLLING: "true"
     ports:

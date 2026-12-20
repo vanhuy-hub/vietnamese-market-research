@@ -73,7 +73,32 @@ type PendingClarification struct {
 	Year int16 `json:"year,omitempty"`
 }
 
+type MCPScope struct {
+	Areas []string `json:"areas,omitempty"`
+	Indicators []string `json:"indicators,omitempty"`
+	BoundaryCode string `json:"boundary_code,omitempty"`
+	Year int16 `json:"year,omitempty"`
+	DocumentNumber string `json:"document_number,omitempty"`
+	// Sector/profile and run references come only from the advisory engine.
+	Sector string `json:"sector,omitempty"`
+	ProfileCode string `json:"profile_code,omitempty"`
+	LegalAsOf string `json:"legal_as_of,omitempty"`
+	ProjectArea string `json:"project_area,omitempty"`
+	Budget string `json:"budget,omitempty"`
+	Workers string `json:"workers,omitempty"`
+	LastRunID string `json:"last_run_id,omitempty"`
+}
+
+type MCPContext struct {
+	Domain string `json:"domain,omitempty"`
+	Scope *MCPScope `json:"scope,omitempty"`
+	PriorQuestions []string `json:"prior_questions,omitempty"`
+	Pending string `json:"pending_clarification,omitempty"`
+}
+
 type ConversationState struct {
+	GuestSignature string `json:"guest_signature,omitempty"`
+	MCP *MCPContext `json:"mcp,omitempty"`
 	Investment *advisory.Context `json:"investment,omitempty"`
 	ProvinceView string `json:"province_view,omitempty"`
 	TemporalScope *TemporalScope `json:"temporal_scope,omitempty"`

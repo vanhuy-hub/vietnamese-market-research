@@ -408,7 +408,33 @@ SELECT
     COALESCE(ST_XMax(ward.geom::box3d), 0)::double precision AS max_lng,
     COALESCE(ST_YMax(ward.geom::box3d), 0)::double precision AS max_lat,
 
-    COALESCE(ST_AsGeoJSON(ward.geom), 'null')::text AS geometry_json
+    COALESCE(ST_AsGeoJSON(ward.geom), 'null')::text AS geometry_json,
+
+    -- Hai chỉ tiêu phải đến từ cùng một bản chụp, kể cả khi giá trị là NULL.
+    COALESCE((
+        SELECT jsonb_build_object(
+            'population', MAX(fact.value) FILTER (WHERE indicator.code = 'danang_map_ward_population'),
+            'density_per_km2', MAX(fact.value) FILTER (WHERE indicator.code = 'danang_map_ward_population_density'),
+            'snapshot_year', run.metadata->'snapshot_year'
+        )
+        FROM gold.indicator_values AS fact
+        JOIN catalog.indicators AS indicator ON indicator.id = fact.indicator_id
+        JOIN silver.observations AS observation ON observation.id = fact.source_observation_id
+        JOIN silver.import_runs AS run ON run.id = observation.import_run_id
+        WHERE fact.admin_area_id = ward.id
+          AND fact.geography_status = 'resolved'
+          AND province.code = '48'
+          AND boundary_set.code = 'vn_admin_2025_34'
+          AND run.status = 'completed'
+          AND run.metadata->>'boundary_code' = boundary_set.code
+          AND run.metadata->>'period_basis' = 'capture_date'
+          AND run.metadata->>'source_page' = 'https://bando.danang.gov.vn/'
+          AND indicator.code IN ('danang_map_ward_population', 'danang_map_ward_population_density')
+        GROUP BY run.id
+        HAVING COUNT(*) = 2 AND COUNT(DISTINCT indicator.code) = 2
+        ORDER BY run.metadata->>'processed_at_utc' DESC NULLS LAST, run.id DESC
+        LIMIT 1
+    ), 'null'::jsonb)::text AS population_snapshot_json
 
 FROM gis.admin_areas AS ward
 
@@ -437,27 +463,28 @@ type GetWardByBoundarySetProvinceAndCodeParams struct {
 }
 
 type GetWardByBoundarySetProvinceAndCodeRow struct {
-	ID            int64
-	Code          string
-	Name          string
-	FullName      string
-	AdminLevel    int16
-	AdminType     string
-	ParentID      int64
-	ParentCode    string
-	ParentName    string
-	AreaKm2       float64
-	PostalCode    string
-	BoundarySetID int64
-	BoundaryCode  string
-	BoundaryName  string
-	CenterLng     float64
-	CenterLat     float64
-	MinLng        float64
-	MinLat        float64
-	MaxLng        float64
-	MaxLat        float64
-	GeometryJson  string
+	ID                     int64
+	Code                   string
+	Name                   string
+	FullName               string
+	AdminLevel             int16
+	AdminType              string
+	ParentID               int64
+	ParentCode             string
+	ParentName             string
+	AreaKm2                float64
+	PostalCode             string
+	BoundarySetID          int64
+	BoundaryCode           string
+	BoundaryName           string
+	CenterLng              float64
+	CenterLat              float64
+	MinLng                 float64
+	MinLat                 float64
+	MaxLng                 float64
+	MaxLat                 float64
+	GeometryJson           string
+	PopulationSnapshotJson string
 }
 
 func (q *Queries) GetWardByBoundarySetProvinceAndCode(ctx context.Context, arg GetWardByBoundarySetProvinceAndCodeParams) (GetWardByBoundarySetProvinceAndCodeRow, error) {
@@ -485,6 +512,7 @@ func (q *Queries) GetWardByBoundarySetProvinceAndCode(ctx context.Context, arg G
 		&i.MaxLng,
 		&i.MaxLat,
 		&i.GeometryJson,
+		&i.PopulationSnapshotJson,
 	)
 	return i, err
 }
@@ -791,6 +819,81 @@ func (q *Queries) ListWardBoundariesByBoundarySetAndProvinceCode(ctx context.Con
 }
 
 const listWardsByBoundarySetAndProvinceCode = `-- name: ListWardsByBoundarySetAndProvinceCode :many
+WITH peer_ids AS (
+    SELECT w.id
+    FROM gis.admin_areas w
+    JOIN gis.admin_areas p ON p.id = w.parent_id AND p.boundary_set_id = w.boundary_set_id
+    JOIN gis.admin_areas province
+      ON province.id = CASE WHEN p.admin_level = 2 THEN p.parent_id ELSE p.id END
+     AND province.boundary_set_id = w.boundary_set_id AND province.admin_level = 1
+    WHERE w.boundary_set_id = $1::bigint
+      AND w.admin_level = 3 AND province.code = $2::text
+),
+snapshot_run AS (
+    SELECT run.id, run.metadata
+    FROM silver.import_runs run
+    JOIN gis.boundary_sets bs ON bs.id = $1::bigint
+    WHERE $2::text = '48'
+      AND bs.code = 'vn_admin_2025_34'
+      AND run.status = 'completed'
+      AND run.metadata->>'boundary_code' = bs.code
+      AND run.metadata->>'period_basis' = 'capture_date'
+      AND run.metadata->>'source_page' = 'https://bando.danang.gov.vn/'
+      AND EXISTS (
+          SELECT 1 FROM silver.observations obs
+          JOIN gold.indicator_values fact ON fact.source_observation_id = obs.id
+          JOIN catalog.indicators ind ON ind.id = fact.indicator_id
+          JOIN peer_ids peer ON peer.id = fact.admin_area_id
+          WHERE obs.import_run_id = run.id AND fact.geography_status = 'resolved'
+            AND ind.code IN ('danang_map_ward_population', 'danang_map_ward_population_density')
+      )
+    ORDER BY run.metadata->>'processed_at_utc' DESC NULLS LAST, run.id DESC
+    LIMIT 1
+),
+snapshot_metrics AS (
+    SELECT fact.admin_area_id,
+           ('snapshot:' || ind.code)::text AS metric_key,
+           CASE WHEN ind.code = 'danang_map_ward_population' THEN 'Dân số' ELSE 'Mật độ dân số' END AS metric_name,
+           fact.unit, ('snapshot:' || run.id::text)::text AS period_key,
+           ('Bản chụp ' || COALESCE(run.metadata->>'snapshot_year', '?'))::text AS period_label,
+           'Bản đồ Đà Nẵng (chưa rõ kỳ thống kê)'::text AS source_name,
+           MAX(fact.value) AS value
+    FROM snapshot_run run
+    JOIN silver.observations obs ON obs.import_run_id = run.id
+    JOIN gold.indicator_values fact ON fact.source_observation_id = obs.id
+    JOIN catalog.indicators ind ON ind.id = fact.indicator_id
+    JOIN peer_ids peer ON peer.id = fact.admin_area_id
+    WHERE fact.geography_status = 'resolved'
+      AND ind.code IN ('danang_map_ward_population', 'danang_map_ward_population_density')
+    GROUP BY fact.admin_area_id, ind.code, fact.unit, run.id, run.metadata
+    HAVING COUNT(*) = 1
+),
+annual_metrics AS (
+    SELECT DISTINCT ON (c.admin_area_id, c.indicator_id, c.dataset_id, c.unit, c.period_year)
+           c.admin_area_id,
+           ('annual:' || ind.code || ':' || c.dataset_id::text || ':' || c.unit)::text AS metric_key,
+           ind.name AS metric_name, c.unit,
+           c.period_year::text AS period_key,
+           ('Năm ' || c.period_year::text)::text AS period_label,
+           (c.source_name || ' · ' || c.source_database || '/' || c.source_table)::text AS source_name,
+           c.value
+    FROM gold.market_indicator_candidates c
+    JOIN peer_ids peer ON peer.id = c.admin_area_id
+    JOIN catalog.indicators ind ON ind.id = c.indicator_id
+    WHERE c.data_origin = 'direct' AND c.dataset_id IS NOT NULL
+      AND c.extra_dimensions = '{}'::jsonb
+    ORDER BY c.admin_area_id, c.indicator_id, c.dataset_id, c.unit, c.period_year,
+             c.source_updated_at DESC NULLS LAST, c.id DESC
+),
+metrics_by_ward AS (
+    SELECT admin_area_id, jsonb_agg(jsonb_build_object(
+        'metric_key', metric_key, 'metric_name', metric_name, 'unit', unit,
+        'period_key', period_key, 'period_label', period_label,
+        'source_name', source_name, 'value', value
+    ) ORDER BY metric_key, period_key) AS metrics
+    FROM (SELECT admin_area_id, metric_key, metric_name, unit, period_key, period_label, source_name, value FROM snapshot_metrics UNION ALL SELECT admin_area_id, metric_key, metric_name, unit, period_key, period_label, source_name, value FROM annual_metrics) AS combined
+    GROUP BY admin_area_id
+)
 SELECT
     ward.id,
     ward.code,
@@ -819,7 +922,8 @@ SELECT
             ''
         ),
         ''
-    )::text AS postal_code
+    )::text AS postal_code,
+    COALESCE(metrics_by_ward.metrics, '[]'::jsonb)::text AS comparison_metrics_json
 
 FROM gis.admin_areas AS ward
 
@@ -836,6 +940,8 @@ JOIN gis.boundary_sets AS boundary_set
     ON boundary_set.id = province.boundary_set_id
    AND boundary_set.id = $1::bigint
 
+LEFT JOIN metrics_by_ward ON metrics_by_ward.admin_area_id = ward.id
+
 WHERE ward.admin_level = 3
   AND province.code = $2::text
 
@@ -848,19 +954,23 @@ type ListWardsByBoundarySetAndProvinceCodeParams struct {
 }
 
 type ListWardsByBoundarySetAndProvinceCodeRow struct {
-	ID         int64
-	Code       string
-	Name       string
-	FullName   string
-	AdminLevel int16
-	AdminType  string
-	ParentID   int64
-	ParentCode string
-	ParentName string
-	AreaKm2    float64
-	PostalCode string
+	ID                    int64
+	Code                  string
+	Name                  string
+	FullName              string
+	AdminLevel            int16
+	AdminType             string
+	ParentID              int64
+	ParentCode            string
+	ParentName            string
+	AreaKm2               float64
+	PostalCode            string
+	ComparisonMetricsJson string
 }
 
+// Chọn đúng một bản chụp đã lên Gold cho cả tỉnh; không trộn các lần nhập.
+// Chỉ thêm giá trị tổng hợp theo năm, cùng chỉ tiêu/đơn vị/dataset.
+// Không dùng số liệu quy đổi, các chiều chi tiết hoặc dữ liệu cấp tỉnh.
 func (q *Queries) ListWardsByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardsByBoundarySetAndProvinceCodeParams) ([]ListWardsByBoundarySetAndProvinceCodeRow, error) {
 	rows, err := q.db.Query(ctx, listWardsByBoundarySetAndProvinceCode, arg.BoundarySetID, arg.ProvinceCode)
 	if err != nil {
@@ -882,6 +992,7 @@ func (q *Queries) ListWardsByBoundarySetAndProvinceCode(ctx context.Context, arg
 			&i.ParentName,
 			&i.AreaKm2,
 			&i.PostalCode,
+			&i.ComparisonMetricsJson,
 		); err != nil {
 			return nil, err
 		}

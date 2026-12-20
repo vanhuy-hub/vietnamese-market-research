@@ -88,6 +88,8 @@ type Route struct {
 }
 
 type Evidence struct {
+	AdvisoryAsOf string `json:"advisory_as_of,omitempty"`
+	AdvisoryReport *advisory.Report `json:"advisory_report,omitempty"`
 	DisplayValue string `json:"display_value,omitempty"`
 	CatalogText string `json:"catalog_text,omitempty"`
 	ID          string                          `json:"id"`
@@ -112,6 +114,7 @@ type AnswerLink struct {
 }
 
 type Result struct {
+	MCPRunID string `json:"mcp_run_id,omitempty"`
 	Investment *advisory.Report `json:"investment,omitempty"`
 	Links []AnswerLink `json:"links,omitempty"`
 	PlanningOptions []string `json:"planning_options,omitempty"`
