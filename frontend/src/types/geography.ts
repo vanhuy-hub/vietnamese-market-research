@@ -105,15 +105,31 @@ export interface ProvinceDetail extends AdminAreaDetail {
   total_children: number
 }
 
+export interface WardComparisonMetric {
+  metric_key: string
+  metric_name: string
+  unit: string
+  period_key: string
+  period_label: string
+  source_name: string
+  value: number | null
+}
+
 export interface WardSummary extends AreaSearchResult {
   area_km2: number | null
   postal_code?: string
+  comparison_metrics?: WardComparisonMetric[]
 }
 
 export interface WardDetail extends Omit<AdminAreaDetail, 'geometry'> {
   geometry: AdminAreaDetail['geometry'] | null
   area_km2: number | null
   postal_code?: string
+  population_snapshot?: {
+    population: number | null
+    density_per_km2: number | null
+    snapshot_year: number | null
+  } | null
 }
 
 export interface WardBoundaryProperties {

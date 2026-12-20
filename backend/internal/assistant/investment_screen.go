@@ -67,5 +67,7 @@ func (s *Service) screenNationalLogistics(ctx context.Context,req Request,p inve
 		id:=addMarketEvidence(&out,area,observation)
 		out.Claims=append(out.Claims,sectionClaim("Gợi ý khảo sát",row.Name,quantity(row.Value,row.Unit),id))
 	}
+	s.composeInvestmentDecision(ctx,req,"screen_locations","logistics",nil,&out)
+	if ctx.Err()!=nil{return Result{},ctx.Err()}
 	return out,nil
 }

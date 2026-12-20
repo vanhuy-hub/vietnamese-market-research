@@ -33,7 +33,12 @@ local lines = osm2pgsql.define_table({
     ids = { type = 'way', id_column = 'osm_id' },
     columns = columns_with_geometry('linestring'),
 })
-
+local local_transport_lines = osm2pgsql.define_table({
+    name = 'local_transport_lines',
+    schema = 'osm_stage',
+    ids = { type = 'way', id_column = 'osm_id' },
+    columns = columns_with_geometry('linestring'),
+})
 local polygon_ways = osm2pgsql.define_table({
     name = 'selected_polygon_ways', schema = 'osm_stage',
     ids = { type = 'way', id_column = 'osm_id' },
@@ -124,6 +129,37 @@ local function line_class(tags)
     return nil, nil
 end
 
+local local_roads = {
+    residential = true,
+    living_street = true,
+    unclassified = true,
+    track = true,
+    road = true,
+}
+
+local paths = {
+    pedestrian = true,
+    footway = true,
+    path = true,
+    steps = true,
+    cycleway = true,
+    bridleway = true,
+}
+
+local function local_transport_class(tags)
+    local highway = tags.highway
+    -- Một quảng trường area=yes không phải là đường theo viền của nó.
+    if not highway or tags.area == 'yes' then return nil, nil end
+
+    if highway == 'service' then
+        if tags.service == 'alley' then return 'alley', 'alley' end
+        return 'service_road', tags.service or 'unspecified'
+    end
+    if local_roads[highway] then return 'local_road', highway end
+    if paths[highway] then return 'path', highway end
+    return nil, nil
+end
+
 local function area_class(tags)
     if tags.aeroway == 'aerodrome' or tags.aeroway == 'heliport' then
         return 'airport', tags.aeroway
@@ -190,6 +226,16 @@ function osm2pgsql.process_way(object)
         local geometry = object:as_linestring()
         if not geometry:is_null() then
             lines:insert(row(object, feature_type, subtype, geometry))
+        end
+    end
+
+    local local_type, local_subtype = local_transport_class(object.tags)
+    if local_type then
+        local geometry = object:as_linestring()
+        if not geometry:is_null() then
+            local_transport_lines:insert(
+                row(object, local_type, local_subtype, geometry)
+            )
         end
     end
 

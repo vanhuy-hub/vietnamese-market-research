@@ -22,11 +22,11 @@ type Options struct {
 	PBFPath         string
 	BoundarySetCode string
 	SourceSnapshot  string
-	SnapshotDate string
+	SnapshotDate    string
 	AdminLevels     []int16
 }
 
-const ProcessorVersion = "osm-selected-features-v2"
+const ProcessorVersion = "osm-selected-features-v3"
 
 type StagingCounts struct {
 	Points           int64
@@ -50,17 +50,17 @@ func (counts StagingCounts) FeatureTypes() []string {
 }
 
 type Report struct {
-	ImportRunID      int64
-	SourceSnapshot   string
-	SourceSHA256     string
-	StagedFeatures   int64
-	ActiveFeatures   int64
-	FeatureAreaLinks int64
-	ProvinceLinks    int64
-	WardLinks        int64
-	Skipped          bool
-	RebuiltLinks     bool
-	ProcessorVersion string
+	ImportRunID       int64
+	SourceSnapshot    string
+	SourceSHA256      string
+	StagedFeatures    int64
+	ActiveFeatures    int64
+	FeatureAreaLinks  int64
+	ProvinceLinks     int64
+	WardLinks         int64
+	Skipped           bool
+	RebuiltLinks      bool
+	ProcessorVersion  string
 	ArchiveSnapshotID int64
 }
 
@@ -75,7 +75,9 @@ func (counts LinkCounts) Total() int64 {
 
 // ValidateInput kiểm tra file PBF và trả snapshot/checksum dùng cho idempotency.
 func ValidateInput(options Options) (string, string, error) {
-	if _,err:=parseSnapshotDate(options.SnapshotDate);err!=nil{return "","",err}
+	if _, err := parseSnapshotDate(options.SnapshotDate); err != nil {
+		return "", "", err
+	}
 	path := strings.TrimSpace(options.PBFPath)
 	if path == "" {
 		return "", "", errors.New("PBF path is required")
@@ -107,7 +109,8 @@ func InspectStaging(ctx context.Context, pool *pgxpool.Pool) (StagingCounts, err
 	const query = `
 		SELECT
 			(SELECT count(*) FROM osm_stage.selected_points),
-			(SELECT count(*) FROM osm_stage.selected_lines),
+			(SELECT count(*) FROM osm_stage.selected_lines) +
+			(SELECT count(*) FROM osm_stage.local_transport_lines),
 			(SELECT count(*) FROM osm_stage.selected_polygon_ways),
 			(SELECT count(*) FROM osm_stage.selected_polygon_relations)
 	`
@@ -131,6 +134,8 @@ func InspectStaging(ctx context.Context, pool *pgxpool.Pool) (StagingCounts, err
 			SELECT feature_type FROM osm_stage.selected_points
 			UNION ALL
 			SELECT feature_type FROM osm_stage.selected_lines
+			UNION ALL
+			SELECT feature_type FROM osm_stage.local_transport_lines
 			UNION ALL
 			SELECT feature_type FROM osm_stage.selected_polygon_ways
 			UNION ALL
@@ -175,9 +180,13 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		return Report{}, fmt.Errorf("begin OSM import: %w", err)
 	}
 	defer tx.Rollback(context.Background())
-	if err := lockWriter(ctx, tx); err != nil { return Report{}, err }
-	snapshotDate,err:=parseSnapshotDate(options.SnapshotDate)
-	if err!=nil{return Report{},err}
+	if err := lockWriter(ctx, tx); err != nil {
+		return Report{}, err
+	}
+	snapshotDate, err := parseSnapshotDate(options.SnapshotDate)
+	if err != nil {
+		return Report{}, err
+	}
 
 	sourceID, err := upsertSource(ctx, tx)
 	if err != nil {
@@ -221,24 +230,32 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		if status != "completed" {
 			return Report{}, fmt.Errorf("existing OSM run has status %q", status)
 		}
-		report:=Report{
+		report := Report{
 			ImportRunID: runID, SourceSnapshot: snapshot,
 			SourceSHA256: checksum, StagedFeatures: staging.Total(),
 			ActiveFeatures: active, FeatureAreaLinks: links, Skipped: true,
 			ProcessorVersion: ProcessorVersion,
 		}
 		if !snapshotDate.IsZero() {
-			archive,err:=archiveSnapshot(ctx,tx,sourceID,0,snapshotDate,snapshot,checksum)
-			if err!=nil{return Report{},err}
-			report.ArchiveSnapshotID=archive.SnapshotID
-			if err:=tx.Commit(ctx);err!=nil{return Report{},fmt.Errorf("commit OSM archive for completed input: %w",err)}
+			archive, err := archiveSnapshot(ctx, tx, sourceID, 0, snapshotDate, snapshot, checksum)
+			if err != nil {
+				return Report{}, err
+			}
+			report.ArchiveSnapshotID = archive.SnapshotID
+			if err := tx.Commit(ctx); err != nil {
+				return Report{}, fmt.Errorf("commit OSM archive for completed input: %w", err)
+			}
 		}
-		return report,nil
+		return report, nil
 	}
 
-	if err:=validateCurrentSnapshotAge(ctx,tx,snapshotDate);err!=nil{return Report{},err}
-	otherProjections,err:=previousBoundaryProjections(ctx,tx,boundarySetID)
-	if err!=nil{return Report{},err}
+	if err := validateCurrentSnapshotAge(ctx, tx, snapshotDate); err != nil {
+		return Report{}, err
+	}
+	otherProjections, err := previousBoundaryProjections(ctx, tx, boundarySetID)
+	if err != nil {
+		return Report{}, err
+	}
 	if err := deactivateMissing(ctx, tx); err != nil {
 		return Report{}, err
 	}
@@ -246,17 +263,21 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		return Report{}, err
 	}
 	var archiveID int64
-	if !snapshotDate.IsZero(){
-		archive,err:=archiveSnapshot(ctx,tx,sourceID,runID,snapshotDate,snapshot,checksum)
-		if err!=nil{return Report{},err}
-		archiveID=archive.SnapshotID
+	if !snapshotDate.IsZero() {
+		archive, err := archiveSnapshot(ctx, tx, sourceID, runID, snapshotDate, snapshot, checksum)
+		if err != nil {
+			return Report{}, err
+		}
+		archiveID = archive.SnapshotID
 	}
 	links, err := rebuildProjection(ctx, tx, runID, boundarySetID, levels)
 	if err != nil {
 		return Report{}, err
 	}
-	for _,p:=range otherProjections {
-		if _,err:=rebuildProjection(ctx,tx,runID,p.boundarySetID,p.levels);err!=nil{return Report{},err}
+	for _, p := range otherProjections {
+		if _, err := rebuildProjection(ctx, tx, runID, p.boundarySetID, p.levels); err != nil {
+			return Report{}, err
+		}
 	}
 	var active int64
 	if err := tx.QueryRow(ctx, `SELECT count(*) FROM gis.osm_features WHERE is_active`).Scan(&active); err != nil {
@@ -281,7 +302,7 @@ func Import(ctx context.Context, pool *pgxpool.Pool, options Options) (Report, e
 		ImportRunID: runID, SourceSnapshot: snapshot, SourceSHA256: checksum,
 		StagedFeatures: staging.Total(), ActiveFeatures: active,
 		FeatureAreaLinks: links.Total(), ProvinceLinks: links.Province,
-		WardLinks: links.Ward, ProcessorVersion: ProcessorVersion, ArchiveSnapshotID:archiveID,
+		WardLinks: links.Ward, ProcessorVersion: ProcessorVersion, ArchiveSnapshotID: archiveID,
 	}, nil
 }
 
@@ -302,7 +323,9 @@ func RebuildLinks(
 		return Report{}, fmt.Errorf("begin OSM link rebuild: %w", err)
 	}
 	defer tx.Rollback(context.Background())
-	if err:=lockWriter(ctx,tx);err!=nil{return Report{},err}
+	if err := lockWriter(ctx, tx); err != nil {
+		return Report{}, err
+	}
 
 	boundarySetID, areaCounts, err := resolveBoundarySet(ctx, tx, boundarySetCode)
 	if err != nil {
@@ -317,8 +340,10 @@ func RebuildLinks(
 		}
 	}
 
-	report,err:=currentCompletedRun(ctx,tx)
-	if err!=nil{return Report{},err}
+	report, err := currentCompletedRun(ctx, tx)
+	if err != nil {
+		return Report{}, err
+	}
 
 	links, err := rebuildProjection(ctx, tx, report.ImportRunID, boundarySetID, levels)
 	if err != nil {
@@ -440,6 +465,10 @@ const stagedFeaturesSQL = `
 	SELECT 'n'::char(1) AS osm_type, osm_id, feature_type, subtype,
 	       name, COALESCE(tags, '{}'::jsonb) AS tags, geom
 	FROM osm_stage.selected_points
+	UNION ALL
+	SELECT 'w'::char(1), osm_id, feature_type, subtype,
+		name, COALESCE(tags, '{}'::jsonb), geom
+	FROM osm_stage.local_transport_lines
 	UNION ALL
 	SELECT 'w'::char(1), osm_id, feature_type, subtype,
 	       name, COALESCE(tags, '{}'::jsonb), geom

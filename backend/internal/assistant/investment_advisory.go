@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"app/internal/assistant/advisory"
-	"app/internal/assistant/advisory/composer"
 	"app/internal/assistant/advisory/planner"
 	"app/internal/assistant/advisory/scoring"
 	"app/internal/assistant/orchestrator"
@@ -165,9 +164,6 @@ func (s *Service) answerInvestmentAdvisory(ctx context.Context, req Request, pre
 	}
 	cohorts,extras:=s.collectInvestmentData(dataCtx,areas,metrics,year,logistics,wantOSM,wantLegal,req.AsOf)
 	if ctx.Err()!=nil{return Result{},previous,ctx.Err()}
-	validEvidence:=map[string]bool{}
-	var summaryFindings []composer.Finding
-	findings:=map[string]Claim{}
 	allScores := logistics
 	type observedMetric struct {value float64; unit,label,id string}
 	comparableMetrics:=make([]map[string]observedMetric,len(areas))
@@ -185,18 +181,12 @@ func (s *Service) answerInvestmentAdvisory(ctx context.Context, req Request, pre
 			ref:=tools.MarketAreaReference{ID:a.ID,Code:a.Code,Name:a.Name,FullName:a.FullName,AdminLevel:a.AdminLevel,BoundaryCode:a.BoundaryCode}
 			item:=tools.AreaIndicatorObservation{IndicatorCode:m.indicator,IndicatorName:cohort.Indicator.Name,Year:year,Value:v,Unit:value.Unit,Source:value.Source}
 			id:=addMarketEvidence(&out,ref,item)
-			validEvidence[id]=true
 			label:=cohort.Indicator.Name
 			if label==""{label=m.indicator}
 			display:=quantity(v,value.Unit)
 			if comparable {display+=fmt.Sprintf(" · %d tỉnh/thành có số liệu đối chiếu",len(peers))}
 			claim:=sectionClaim(name,label,display,id)
 			out.Claims=append(out.Claims,claim)
-			if len(summaryFindings)<8 {
-				fid:="F"+id
-				summaryFindings=append(summaryFindings,composer.Finding{ID:fid,Text:name+" — "+label+": "+display,EvidenceIDs:[]string{id}})
-				findings[fid]=claim
-			}
 			status:=scoring.Incompatible
 			if comparable {
 				status=scoring.Available
@@ -263,19 +253,10 @@ func (s *Service) answerInvestmentAdvisory(ctx context.Context, req Request, pre
 		}
 	}
 	out.Claims=append(out.Claims,Claim{Section:"Cần xác minh trước khi quyết định",Text:"Địa điểm hoặc khu công nghiệp cụ thể; giá và diện tích đất/kho; điện, nước; đường vào thực tế; quy hoạch và hồ sơ môi trường.",EvidenceIDs:[]string{}})
-	// Gemini may reorder already-cited highlights, never replace risks/data/score.
-	// Keep only findings whose IDs point to original market evidence.
-	if !logistics && s.advisoryService.Composer!=nil && len(summaryFindings)>1 {
-		highlights:=make([]Claim,0,3)
-		for _,id:=range s.advisoryService.Order(dataCtx,summaryFindings){
-			f,ok:=findings[id]
-			if !ok || len(f.EvidenceIDs)!=1 || !validEvidence[f.EvidenceIDs[0]]{continue}
-			f.Section="Số liệu để đối chiếu · "+f.Section
-			highlights=append(highlights,f)
-			if len(highlights)==3{break}
-		}
-		out.Claims=append(highlights,out.Claims...)
-	}
+	compositionMode:=plan.Mode
+	if planned!=nil {compositionMode=planned.mode}
+	s.composeInvestmentDecision(ctx,req,compositionMode,plan.Sector,areas,&out)
+	if ctx.Err()!=nil{return Result{},previous,ctx.Err()}
 	nextPlan:=investmentDirective{sector:plan.Sector,legalAsOf:req.AsOf}
 	if planned!=nil{nextPlan=*planned;nextPlan.sector=plan.Sector;nextPlan.legalAsOf=req.AsOf}
 	nextPlan.areas=make([]string,0,len(areas))

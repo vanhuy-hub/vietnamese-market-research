@@ -22,6 +22,7 @@ import (
 )
 
 type AssistantModule struct {
+	handler *handlers.AssistantHandler
 	router routes.Router
  service *assistant.Service
 }
@@ -99,11 +100,17 @@ func NewAssistantModule(pool *pgxpool.Pool, key, model string) (*AssistantModule
 	}
 	reader:=legalreader.New(queries)
 	service.SetLegalReader(reader)
-	return &AssistantModule{service:service, router: routes.NewAssistantRouter(handlers.NewAssistantHandler(service))}, nil
+	handler := handlers.NewAssistantHandler(service)
+	return &AssistantModule{service:service, handler:handler, router:routes.NewAssistantRouter(handler)}, nil
 }
 
 func (m *AssistantModule) Service() *assistant.Service { return m.service }
 
 func (m *AssistantModule) Router() routes.Router {
 	return m.router
+}
+
+
+func (m *AssistantModule) UseGeneralDevAnswerer(answerer services.ConversationAnswerer) {
+	m.handler.SetGeneralAnswerer(answerer)
 }

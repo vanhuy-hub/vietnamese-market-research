@@ -133,7 +133,7 @@ export interface DocumentAssistantScope {
   mode: 'ask_document' | 'summarize'
 }
 
-export async function askAssistant(question: string, signal: AbortSignal, state?: ConversationState, document?: DocumentAssistantScope): Promise<AssistantAnswer> {
+export async function askAssistant(question: string, signal: AbortSignal, state?: ConversationState, document?: DocumentAssistantScope, guest = false): Promise<AssistantAnswer> {
   const base = (import.meta.env.VITE_API_URL?.trim() || window.location.origin).replace(/\/+$/, '')
   const search = document ? '' : window.location.search
   const temporalScope = readTemporalScope(search, document?.boundaryCode ?? chosenBoundary())
@@ -145,10 +145,11 @@ export async function askAssistant(question: string, signal: AbortSignal, state?
   if (params.has('boundary_as_of') && !temporalScope.boundary_as_of) {
     throw new Error('Ngày địa giới trong URL không hợp lệ. Hãy sửa hoặc bỏ mốc này.')
   }
-  const response = await fetch(base + '/api/v1/assistant/messages', {
+  const response = await fetch(base + (guest ? '/api/v1/assistant/guest/messages' : '/api/v1/assistant/messages'), {
     method: 'POST',
     headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
     cache: 'no-store',
+    credentials: guest ? 'omit' : 'same-origin',
     signal,
     body: JSON.stringify({
       question,

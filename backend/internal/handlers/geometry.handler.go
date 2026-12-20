@@ -353,6 +353,7 @@ func (handler *GeographyHandler) GetActiveWardByProvinceAndCode(
 			Center:        result.Center,
 			BBox:          result.BBox,
 			Geometry:      result.Geometry,
+			PopulationSnapshot: result.PopulationSnapshot,
 		}),
 	)
 }
@@ -392,6 +393,7 @@ func wardSummaryResponse(
 		ParentName:   value.ParentName,
 		AreaSquareKM: value.AreaSquareKM,
 		PostalCode:   value.PostalCode,
+		ComparisonMetrics: value.ComparisonMetrics,
 	}
 }
 

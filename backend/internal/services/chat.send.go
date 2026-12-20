@@ -23,6 +23,10 @@ type ChatConversationWriter interface {
 	CommitTurn(context.Context,uuid.UUID,uuid.UUID,uuid.UUID,int64,string,string,json.RawMessage,json.RawMessage,json.RawMessage)(domains.ChatTurnData,error)
 }
 
+type ownedAdvisoryScopeReader interface {
+	OwnedAdvisoryScope(context.Context,uuid.UUID,uuid.UUID,uuid.UUID)(*domains.AdvisoryRunScope,error)
+}
+
 type recentChatQuestionsReader interface {
 	RecentQuestions(context.Context,uuid.UUID,uuid.UUID,uuid.UUID)([]string,error)
 }
@@ -77,6 +81,18 @@ func (s *ChatService) SendMessage(ctx context.Context, owner, conversation, clie
 	if err!=nil{return SentChatTurn{},newChatTurnError(err)}
 	var state assistant.ConversationState
 	if err=json.Unmarshal(raw,&state);err!=nil{return SentChatTurn{},err}
+	if state.MCP!=nil && state.MCP.Scope!=nil && state.MCP.Scope.LastRunID!="" {
+		id,parseErr:=uuid.Parse(state.MCP.Scope.LastRunID)
+		if reader,ok:=s.writer.(ownedAdvisoryScopeReader);ok && parseErr==nil {
+			prior,loadErr:=reader.OwnedAdvisoryScope(ctx,owner,conversation,id)
+			if loadErr!=nil { return SentChatTurn{},newChatTurnError(loadErr) }
+			if prior!=nil {
+				scope:=state.MCP.Scope
+				scope.Areas,scope.Sector,scope.Year=prior.Areas,prior.Sector,prior.Year
+				scope.ProfileCode,scope.BoundaryCode,scope.LegalAsOf=prior.ProfileCode,prior.BoundaryCode,prior.LegalAsOf
+			}
+		}
+	}
 	request:=assistant.Request{Question:content}
 	if state.Market==nil && state.Pending==nil && assistant.CanUseMarketHistory(content) {
 		if reader,ok:=s.writer.(recentChatQuestionsReader);ok {

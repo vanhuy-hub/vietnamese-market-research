@@ -1,5 +1,5 @@
-// Package composer optionally orders deterministic, already-cited findings.
-// Provider output can select IDs only. Application code owns all displayed text.
+// Package composer assembles evidence-grounded advisory responses.
+// Application code owns the displayed facts, trade-offs and conditions.
 package composer
 
 import (
@@ -146,19 +146,25 @@ func (g *Gemini) Compose(ctx context.Context, input Input) (Output, error) {
 		},
 	})
 	if err != nil { return Output{}, ErrInvalid }
+	answer,err:=g.generate(ctx,body)
+	if err!=nil{return Output{},err}
+	return decode(input,answer)
+}
+
+func (g *Gemini) generate(ctx context.Context,body []byte)(string,error){
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, geminiBase + g.model + ":generateContent", bytes.NewReader(body))
-	if err != nil { return Output{}, ErrUnavailable }
+	if err != nil { return "", ErrUnavailable }
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("x-goog-api-key", g.key)
 	resp, err := g.client.Do(req)
 	if err != nil {
-		if ctx.Err() != nil { return Output{}, ctx.Err() }
-		return Output{}, ErrUnavailable
+		if ctx.Err() != nil { return "", ctx.Err() }
+		return "", ErrUnavailable
 	}
 	defer resp.Body.Close()
-	if resp.StatusCode != http.StatusOK { return Output{}, ErrUnavailable }
+	if resp.StatusCode != http.StatusOK { return "", ErrUnavailable }
 	raw, err := io.ReadAll(io.LimitReader(resp.Body, maxResponseBytes+1))
-	if err != nil || len(raw) > maxResponseBytes { return Output{}, ErrUnavailable }
+	if err != nil || len(raw) > maxResponseBytes { return "", ErrUnavailable }
 	var envelope struct {
 		Candidates []struct {
 			Content content `json:"content"`
@@ -166,12 +172,12 @@ func (g *Gemini) Compose(ctx context.Context, input Input) (Output, error) {
 		} `json:"candidates"`
 	}
 	if json.Unmarshal(raw, &envelope) != nil || len(envelope.Candidates) != 1 ||
-		envelope.Candidates[0].FinishReason != "STOP" { return Output{}, ErrUnavailable }
+		envelope.Candidates[0].FinishReason != "STOP" { return "", ErrUnavailable }
 	var answer strings.Builder
 	for _, p := range envelope.Candidates[0].Content.Parts {
 		if !p.Thought { answer.WriteString(p.Text) }
 	}
-	return decode(input, answer.String())
+	return answer.String(),nil
 }
 
 func decode(input Input, answer string) (Output, error) {

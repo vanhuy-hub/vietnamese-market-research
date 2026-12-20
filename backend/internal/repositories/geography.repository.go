@@ -320,6 +320,7 @@ func (repository *GeographyRepository) ListWardsByProvinceCode(
 
 			AreaSquareKM: positiveFloatPointer(row.AreaKm2),
 			PostalCode:   nonBlankStringPointer(row.PostalCode),
+			ComparisonMetrics: json.RawMessage(row.ComparisonMetricsJson),
 		})
 	}
 
@@ -430,6 +431,7 @@ func (repository *GeographyRepository) GetWardByProvinceAndCode(
 		},
 
 		Geometry: geometry,
+		PopulationSnapshot: json.RawMessage(row.PopulationSnapshotJson),
 	}, nil
 }
 

@@ -95,6 +95,7 @@ func (repo *ChatRepository) CommitTurn(ctx context.Context, owner, conversation,
 		ConversationID:cid,Content:answerText,ReplyToMessageID:userID,Citations:citations,AssistantResult:result,
 	})
 	if err!=nil{return domains.ChatTurnData{},err}
+	if err=saveMCPAdvisory(ctx,q,owner,conversation,assistantID,result,citations);err!=nil{return domains.ChatTurnData{},err}
 	if err=q.SaveChatConversationState(ctx,dbgen.SaveChatConversationStateParams{
 		ConversationID:cid,StateVersion:version+1,State:state,
 	}); err!=nil{return domains.ChatTurnData{},err}

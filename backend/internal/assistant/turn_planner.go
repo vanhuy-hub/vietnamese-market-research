@@ -343,7 +343,10 @@ func (s *Service) answerInvestmentIncentives(ctx context.Context,req Request,pre
 			}
 		}
 	}
-	if len(out.Evidence)==0{out.Status="insufficient_evidence"}
+	if len(out.Evidence)==0{out.Status="insufficient_evidence"} else {
+		s.composeInvestmentDecision(ctx,req,"analyze_incentives",d.sector,areas,&out)
+		if ctx.Err()!=nil{return Result{},previous,ctx.Err()}
+	}
 	d.legalAsOf=req.AsOf
 	return out,investmentState(d,req.Year),nil
 }
