@@ -24,7 +24,7 @@ import type {
 import { localizedDate, OSM_SNAPSHOT_PARAM } from '../utils/temporalSelection'
 import { MarketMap } from './MarketMap'
 
-type AreaSpatialSectionsProps = { accessToken: string } & (
+type AreaSpatialSectionsProps = { accessToken: string; group?: OSMLayerGroup } & (
   | { area: AdminAreaDetail; nationalBoundaryCode?: never }
   | { area?: never; nationalBoundaryCode: string }
 )
@@ -48,6 +48,7 @@ const GROUP_CONTENT: Record<
 }
 
 const GROUPS: OSMLayerGroup[] = ['infrastructure', 'natural_resource']
+const LOCAL_TRANSPORT_TYPES = new Set<string>(['local_road', 'alley', 'service_road', 'path'])
 
 const numberFormatter = new Intl.NumberFormat('vi-VN', {
   maximumFractionDigits: 2,
@@ -78,6 +79,7 @@ export function AreaSpatialSections({
   accessToken,
   area,
   nationalBoundaryCode,
+  group: selectedGroup,
 }: AreaSpatialSectionsProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const { pathname, hash } = useLocation()
@@ -87,6 +89,8 @@ export function AreaSpatialSections({
   currentSearch.delete('data_as_of')
   const currentMapURL = pathname + (currentSearch.size ? '?' + currentSearch.toString() : '') + hash
   const areaID = area?.id
+  // Local roads are available on both province and ward maps; the API enforces minimum zoom.
+  const showLocalTransport = area?.admin_level === 1 || area?.admin_level === 3
   const areaBoundaryCode = area?.boundary_code
   const areaName = area?.full_name ?? 'Việt Nam'
   const projectionBoundary = areaBoundaryCode ?? nationalBoundaryCode ?? ''
@@ -104,6 +108,7 @@ export function AreaSpatialSections({
   const [layers, setLayers] = useState<OSMLayerDefinition[] | null>(null)
   const [summary, setSummary] = useState<OSMSummary | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [summaryError, setSummaryError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!projectionBoundary) return
@@ -139,31 +144,40 @@ export function AreaSpatialSections({
     const controller = new AbortController()
     setError(null)
     setLayers(null)
-    setSummary(null)
-
-    Promise.all([
-      listOSMLayers(controller.signal),
-      areaID === undefined || areaBoundaryCode === undefined
-        ? Promise.resolve(null)
-        : getOSMSummary(areaID, areaBoundaryCode, controller.signal),
-    ])
-      .then(([layerResult, summaryResult]) => {
+    listOSMLayers(controller.signal)
+      .then((layerResult) => {
         if (controller.signal.aborted) return
-        setLayers(layerResult)
-        setSummary(summaryResult)
+        setLayers(layerResult
+          .filter(layer => showLocalTransport || !LOCAL_TRANSPORT_TYPES.has(layer.code))
+          .map(layer => showLocalTransport && (layer.code === 'local_road' || layer.code === 'alley')
+            ? { ...layer, default_visible: true }
+            : layer))
       })
       .catch((reason: unknown) => {
         if (!controller.signal.aborted) {
-          setError(
-            reason instanceof Error
-              ? reason.message
-              : 'Không tải được dữ liệu không gian OpenStreetMap.',
-          )
+          setError(reason instanceof Error ? reason.message : 'Không tải được danh mục OpenStreetMap.')
         }
       })
-
     return () => controller.abort()
-  }, [areaBoundaryCode, areaID, requestedSnapshot])
+  }, [areaBoundaryCode, areaID, showLocalTransport, requestedSnapshot])
+
+  // The full-area summary is independent of the map's viewport queries.
+  useEffect(() => {
+    setSummary(null)
+    setSummaryError(null)
+    if (requestedSnapshot !== null || areaID === undefined || areaBoundaryCode === undefined) return
+    const controller = new AbortController()
+    getOSMSummary(areaID, areaBoundaryCode, controller.signal)
+      .then((result) => {
+        if (!controller.signal.aborted) setSummary(result)
+      })
+      .catch((reason: unknown) => {
+        if (!controller.signal.aborted) {
+          setSummaryError(reason instanceof Error ? reason.message : 'Không tải được thống kê OpenStreetMap.')
+        }
+      })
+    return () => controller.abort()
+  }, [areaID, areaBoundaryCode, requestedSnapshot])
 
   const summaryByType = useMemo(
     () => new Map(summary?.items.map((item) => [item.feature_type, item]) ?? []),
@@ -220,7 +234,7 @@ export function AreaSpatialSections({
           </>
         )}
       </aside>
-      {requestedSnapshot === null && GROUPS.map((group) => {
+      {requestedSnapshot === null && GROUPS.filter(group => !selectedGroup || group === selectedGroup).map((group) => {
         const content = GROUP_CONTENT[group]
         const groupLayers = layers?.filter((layer) => layer.group === group) ?? []
         const hasRecordedFeatures = groupLayers.some(
@@ -238,20 +252,25 @@ export function AreaSpatialSections({
               <div>
                 <span className="eyebrow">{content.eyebrow}</span>
                 <h2 id={`spatial-theme-title-${group}`}>{content.title}</h2>
-                <p>{areaName} · {content.description}</p>
+                <p>{areaName} · {content.description}{showLocalTransport && group === 'infrastructure' ? ' Phóng to để xem đường dân sinh, ngõ hẻm, đường nội bộ và lối đi bộ.' : ''}</p>
               </div>
               <span className="spatial-theme-source">OpenStreetMap · không phải thống kê chính thức</span>
             </header>
 
             {error ? (
               <p className="spatial-sections-error">{error}</p>
-            ) : !layers || (area && !summary) ? (
+            ) : !layers ? (
               <p className="spatial-sections-loading">Đang tải danh mục dữ liệu…</p>
             ) : (
               <>
                 {area ? (
                   <>
-                    {!hasRecordedFeatures && (
+                    {summaryError ? (
+                      <p className="spatial-sections-error">{summaryError}</p>
+                    ) : !summary ? (
+                      <p className="spatial-sections-loading">Đang tải thống kê toàn địa phương… Bản đồ vẫn tải theo vùng đang xem.</p>
+                    ) : null}
+                    {summary && !hasRecordedFeatures && (
                       <p className="spatial-sections-loading">
                         Chưa có đối tượng thuộc nhóm này trong dữ liệu OpenStreetMap của {areaName}.
                       </p>
@@ -261,7 +280,7 @@ export function AreaSpatialSections({
                         <article key={layer.code}>
                           <i style={{ backgroundColor: layer.color }} aria-hidden="true" />
                           <span>{layer.name}</span>
-                          <strong>{metricLabel(layer, summaryByType.get(layer.code))}</strong>
+                          <strong>{summary ? metricLabel(layer, summaryByType.get(layer.code)) : summaryError ? "Chưa tải được" : "Đang tải…"}</strong>
                         </article>
                       ))}
                     </div>

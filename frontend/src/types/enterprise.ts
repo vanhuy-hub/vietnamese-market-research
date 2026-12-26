@@ -1,3 +1,6 @@
+// Low-confidence placement from an unmatched/ambiguous provider candidate; never an exact address.
+export const MVP_UNVERIFIED_CANDIDATE = 'mvp_unverified_candidate' as const
+
 export interface EnterpriseLocation {
   enterprise_id: number
   location_id: number
@@ -18,6 +21,8 @@ export interface EnterpriseLocation {
   verification_status: string
   location_source: string
   source: string
+  sources?: string[]
+  source_labels?: string[]
   geocoded_at: string
   production_start_year: string
   employees_raw: string

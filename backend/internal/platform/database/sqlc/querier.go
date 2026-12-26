@@ -12,15 +12,19 @@ import (
 
 type Querier interface {
 	AssistantOSMFeatureInArea(ctx context.Context, arg AssistantOSMFeatureInAreaParams) (bool, error)
+	CanonicalDanangEnterpriseOfficeMatches(ctx context.Context, arg CanonicalDanangEnterpriseOfficeMatchesParams) (bool, error)
 	ConvertGuestSession(ctx context.Context, arg ConvertGuestSessionParams) (GuestSession, error)
 	CountDanangEnterpriseImportWards(ctx context.Context) (int64, error)
 	CountMarketRankings(ctx context.Context, arg CountMarketRankingsParams) (int64, error)
+	CountPlanningWards(ctx context.Context) (int64, error)
 	CreateGuestSession(ctx context.Context, arg CreateGuestSessionParams) (GuestSession, error)
 	CreateOwnedChatConversation(ctx context.Context, userID pgtype.UUID) (CreateOwnedChatConversationRow, error)
+	CreatePlanningRun(ctx context.Context, requestJson string) (int64, error)
 	CreateRefreshSession(ctx context.Context, arg CreateRefreshSessionParams) (RefreshSession, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	DeleteExpiredGuestSessions(ctx context.Context) (int64, error)
 	DeleteOldRefreshSessions(ctx context.Context) (int64, error)
+	FindCanonicalDanangEnterpriseID(ctx context.Context, sourceKey string) (int64, error)
 	FindDanangEnterpriseWards(ctx context.Context, arg FindDanangEnterpriseWardsParams) ([]FindDanangEnterpriseWardsRow, error)
 	GetActiveGuestSessionByTokenHash(ctx context.Context, tokenHash []byte) (GuestSession, error)
 	GetAdminAreaByID(ctx context.Context, arg GetAdminAreaByIDParams) (GetAdminAreaByIDRow, error)
@@ -51,6 +55,12 @@ type Querier interface {
 	// ============================================================
 	GetGeographySummaryByBoundarySet(ctx context.Context, boundarySetID int64) (GetGeographySummaryByBoundarySetRow, error)
 	GetGuestSessionByTokenHashForUpdate(ctx context.Context, tokenHash []byte) (GuestSession, error)
+	// Map search uses the chosen administrative boundary version throughout.
+	// IDs are local gis.admin_areas IDs, not VIETMAP provider IDs.
+	// A scope of zero means national; nonzero means self or descendants.
+	// The schema caps administrative depth at three. Explicit joins cover both
+	// the current province -> commune hierarchy and the legacy district level.
+	GetMapSearchScope(ctx context.Context, arg GetMapSearchScopeParams) (string, error)
 	// ============================================================
 	// KPI 1: Indicator snapshot of a province
 	// ============================================================
@@ -73,6 +83,14 @@ type Querier interface {
 	GetOwnedChatConversation(ctx context.Context, arg GetOwnedChatConversationParams) (GetOwnedChatConversationRow, error)
 	GetOwnedChatState(ctx context.Context, arg GetOwnedChatStateParams) (GetOwnedChatStateRow, error)
 	GetOwnedChatUserTurn(ctx context.Context, arg GetOwnedChatUserTurnParams) (GetOwnedChatUserTurnRow, error)
+	// Coverage uses full, original geometries from exactly one imported run.
+	// Never use viewport-simplified geometries or source DienTich attributes.
+	// Polygon unions avoid counting overlapping objects twice within a layer/type.
+	GetPlanningCoverage(ctx context.Context, arg GetPlanningCoverageParams) (string, error)
+	GetPlanningMapArea(ctx context.Context, areaID int64) (int64, error)
+	GetPlanningMapFeature(ctx context.Context, arg GetPlanningMapFeatureParams) (string, error)
+	GetPlanningMapRunLayer(ctx context.Context, runID int64) (int16, error)
+	GetPlanningRunStats(ctx context.Context, runID int64) (GetPlanningRunStatsRow, error)
 	GetProvinceBoundaryMap(ctx context.Context, boundarySetID int64) (string, error)
 	GetProvinceByBoundarySetAndCode(ctx context.Context, arg GetProvinceByBoundarySetAndCodeParams) (GetProvinceByBoundarySetAndCodeRow, error)
 	GetProvinceReaderDocument(ctx context.Context, documentID string) (GetProvinceReaderDocumentRow, error)
@@ -87,6 +105,8 @@ type Querier interface {
 	InsertChatAssistantTurn(ctx context.Context, arg InsertChatAssistantTurnParams) (int64, error)
 	InsertChatUserTurn(ctx context.Context, arg InsertChatUserTurnParams) (int64, error)
 	InsertLegalDocumentNameAliases(ctx context.Context, arg InsertLegalDocumentNameAliasesParams) (int64, error)
+	InsertPlanningBatch(ctx context.Context, requestJson string) (int64, error)
+	LinkPlanningRunToWards(ctx context.Context, runID int64) (int64, error)
 	ListAreaIndicatorValues(ctx context.Context, arg ListAreaIndicatorValuesParams) ([]ListAreaIndicatorValuesRow, error)
 	ListAssistantIndicatorAliases(ctx context.Context) ([]ListAssistantIndicatorAliasesRow, error)
 	ListAssistantIndicatorCoverage(ctx context.Context, arg ListAssistantIndicatorCoverageParams) ([]ListAssistantIndicatorCoverageRow, error)
@@ -108,7 +128,11 @@ type Querier interface {
 	ListAvailableMarketYears(ctx context.Context, areaID int64) ([]int16, error)
 	ListBoundarySets(ctx context.Context) ([]ListBoundarySetsRow, error)
 	ListChatConversations(ctx context.Context, arg ListChatConversationsParams) ([]ListChatConversationsRow, error)
+	ListEnterpriseCatalogs(ctx context.Context) ([]BusinessEnterpriseCatalog, error)
 	ListEnterpriseDirectoryLocations(ctx context.Context, arg ListEnterpriseDirectoryLocationsParams) ([]ListEnterpriseDirectoryLocationsRow, error)
+	// These queries run on the mcp_reader pool. Only approved views are referenced.
+	ListMCPPlanningLayers(ctx context.Context) (string, error)
+	ListMapSearchAreas(ctx context.Context, arg ListMapSearchAreasParams) ([]string, error)
 	// ============================================================
 	// API 10: Relative highlights for one province in its boundary
 	// ============================================================
@@ -137,6 +161,11 @@ type Querier interface {
 	ListOSMArchiveSnapshots(ctx context.Context, resultLimit int32) ([]ListOSMArchiveSnapshotsRow, error)
 	ListOSMFeatures(ctx context.Context, arg ListOSMFeaturesParams) ([]ListOSMFeaturesRow, error)
 	ListOwnedChatMessages(ctx context.Context, arg ListOwnedChatMessagesParams) ([]ListOwnedChatMessagesRow, error)
+	ListPlanningLookupLayers(ctx context.Context) ([]string, error)
+	ListPlanningLookupPointFeatures(ctx context.Context, arg ListPlanningLookupPointFeaturesParams) ([]string, error)
+	ListPlanningMapFeatures(ctx context.Context, arg ListPlanningMapFeaturesParams) ([]string, error)
+	ListPlanningMapLayers(ctx context.Context) ([]string, error)
+	ListPlanningSummaryTasks(ctx context.Context, payload string) (string, error)
 	ListProvinceReaderDocuments(ctx context.Context, arg ListProvinceReaderDocumentsParams) ([]ListProvinceReaderDocumentsRow, error)
 	ListProvinceReaderOutline(ctx context.Context, documentID string) ([]ListProvinceReaderOutlineRow, error)
 	ListProvinceReaderSection(ctx context.Context, arg ListProvinceReaderSectionParams) ([]ListProvinceReaderSectionRow, error)
@@ -152,13 +181,25 @@ type Querier interface {
 	// Không dùng số liệu quy đổi, các chiều chi tiết hoặc dữ liệu cấp tỉnh.
 	ListWardsByBoundarySetAndProvinceCode(ctx context.Context, arg ListWardsByBoundarySetAndProvinceCodeParams) ([]ListWardsByBoundarySetAndProvinceCodeRow, error)
 	LockOwnedChatConversation(ctx context.Context, arg LockOwnedChatConversationParams) (pgtype.UUID, error)
-	MarkDanangEnterpriseOfficeForRecheck(ctx context.Context, arg MarkDanangEnterpriseOfficeForRecheckParams) (int64, error)
+	MapSearchScopeCoversPoint(ctx context.Context, arg MapSearchScopeCoversPointParams) (bool, error)
 	MarkRefreshSessionRotated(ctx context.Context, arg MarkRefreshSessionRotatedParams) (RefreshSession, error)
 	MatchAssistantWards(ctx context.Context, arg MatchAssistantWardsParams) ([]MatchAssistantWardsRow, error)
+	// Point lookup uses original geometries, not the simplified viewport layer.
+	// Polygon boundary matches are included, and overlaps are never collapsed.
+	PlanningLookupPointInDanang(ctx context.Context, arg PlanningLookupPointInDanangParams) (bool, error)
 	ProvinceExistsInBoundarySet(ctx context.Context, arg ProvinceExistsInBoundarySetParams) (bool, error)
+	QueryMCPAllEnterpriseDataset(ctx context.Context, requestJson string) (string, error)
 	QueryMCPEnterpriseDirectory(ctx context.Context, requestJson string) (string, error)
+	QueryMCPPlanningCoverage(ctx context.Context, payload string) (string, error)
+	QueryMCPPlanningLandUseDataset(ctx context.Context, requestJson string) (string, error)
+	QueryMCPPlanningProjects(ctx context.Context, payload string) (string, error)
+	QueryMCPPlanningProjectsDataset(ctx context.Context, requestJson string) (string, error)
+	QueryMCPSupportingIndustryDataset(ctx context.Context, requestJson string) (string, error)
+	QueryMCPWardIndicatorsDataset(ctx context.Context, requestJson string) (string, error)
 	// This query reads one already-resolved document, never compares applicability.
 	ReadLegalDocumentSource(ctx context.Context, arg ReadLegalDocumentSourceParams) ([]ReadLegalDocumentSourceRow, error)
+	// A dataset is registered server-side from vetted import configuration.
+	RegisterEnterpriseCatalog(ctx context.Context, arg RegisterEnterpriseCatalogParams) error
 	// ============================================================
 	// Boundary set selection APIs
 	//
@@ -166,6 +207,7 @@ type Querier interface {
 	// có nghĩa là dùng boundary set mặc định đang active.
 	// ============================================================
 	ResolveBoundarySet(ctx context.Context, boundaryCode string) (ResolveBoundarySetRow, error)
+	ResolveMapSearchArea(ctx context.Context, arg ResolveMapSearchAreaParams) (string, error)
 	ResolveOSMArchiveSnapshot(ctx context.Context, dataAsOf pgtype.Date) (ResolveOSMArchiveSnapshotRow, error)
 	ResolveOSMBoundarySet(ctx context.Context, boundaryCode string) (int64, error)
 	RevokeGuestSession(ctx context.Context, sessionID pgtype.UUID) (int64, error)
@@ -173,6 +215,7 @@ type Querier interface {
 	SaveAdvisoryCandidateResults(ctx context.Context, arg SaveAdvisoryCandidateResultsParams) error
 	SaveChatConversationState(ctx context.Context, arg SaveChatConversationStateParams) error
 	SaveOwnedAdvisoryRun(ctx context.Context, arg SaveOwnedAdvisoryRunParams) (int64, error)
+	SavePlanningSummary(ctx context.Context, payload string) (int64, error)
 	ScreenMarketAreas(ctx context.Context, arg ScreenMarketAreasParams) ([]ScreenMarketAreasRow, error)
 	SearchAdminAreas(ctx context.Context, arg SearchAdminAreasParams) ([]SearchAdminAreasRow, error)
 	SearchAssistantLegalDocuments(ctx context.Context, arg SearchAssistantLegalDocumentsParams) ([]SearchAssistantLegalDocumentsRow, error)
@@ -182,8 +225,15 @@ type Querier interface {
 	TouchChatConversation(ctx context.Context, conversationID pgtype.UUID) error
 	TouchGuestSession(ctx context.Context, arg TouchGuestSessionParams) (GuestSession, error)
 	UpdateUserLastLogin(ctx context.Context, userID pgtype.UUID) (User, error)
-	UpsertDanangEnterprise(ctx context.Context, arg UpsertDanangEnterpriseParams) (int64, error)
-	UpsertDanangEnterpriseOfficeLocation(ctx context.Context, arg UpsertDanangEnterpriseOfficeLocationParams) (int64, error)
+	// Keep canonical identity and source-specific reported rows separate.
+	// An older or cross-source record must not replace the canonical metadata.
+	UpsertCanonicalDanangEnterprise(ctx context.Context, arg UpsertCanonicalDanangEnterpriseParams) (int64, error)
+	// A different office address must not overwrite the canonical office point.
+	// Higher-quality candidates win; equal-quality only if snapshot is newer.
+	// A manually verified office is immutable to this import pipeline.
+	// MVP-only display candidates are lower quality than all normal approximations.
+	UpsertCanonicalDanangOfficeLocation(ctx context.Context, arg UpsertCanonicalDanangOfficeLocationParams) (int64, error)
+	UpsertDanangEnterpriseSource(ctx context.Context, arg UpsertDanangEnterpriseSourceParams) (int64, error)
 	UserExistsByEmail(ctx context.Context, email string) (bool, error)
 	UserExistsByPhone(ctx context.Context, phone string) (bool, error)
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router'
 import wemapgl from 'wemap-gl-js'
 import type { GeoJSONSource } from 'wemap-gl-js'
 import 'wemap-gl-js/dist/wemap-gl.css'
+import { MapSearchControl } from './MapSearchControl'
 
 import { getProvinceBoundaryMap } from '../api/geographyApi'
 import type {
@@ -10,6 +11,7 @@ import type {
   ProvinceBoundaryProperties,
 } from '../types/geography'
 import { provincePath } from '../utils/geographyPath'
+import { pinDaNangFirst } from '../utils/provinceDisplayOrder'
 import { useTemporalLink } from '../utils/temporalSelection'
 
 const SOURCE_ID = 'national-admin-boundaries'
@@ -35,12 +37,14 @@ function ProvinceBoundaryMap({
   selectedCode,
   onSelect,
   onHover,
+  onMapReady,
 }: {
   accessToken: string
   layer: ProvinceBoundaryFeatureCollection
   selectedCode: string
   onSelect: (code: string) => void
   onHover: (code: string) => void
+  onMapReady: (map: InstanceType<typeof wemapgl.Map> | null) => void
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const mapRef = useRef<InstanceType<typeof wemapgl.Map> | null>(null)
@@ -55,7 +59,7 @@ function ProvinceBoundaryMap({
       center: [106.4, 16.2],
       zoom: 4.45,
       minZoom: 3.5,
-      maxZoom: 12,
+      maxZoom: 18,
     })
     mapRef.current = map
     map.addControl(new wemapgl.NavigationControl(), 'top-right')
@@ -98,14 +102,16 @@ function ProvinceBoundaryMap({
         if (typeof code === 'string') onSelect(code)
       })
       setReady(true)
+      onMapReady(map)
     })
 
     return () => {
       setReady(false)
+      onMapReady(null)
       mapRef.current = null
       map.remove()
     }
-  }, [accessToken, onHover, onSelect])
+  }, [accessToken, onHover, onSelect, onMapReady])
 
   useEffect(() => {
     if (!ready) return
@@ -140,6 +146,7 @@ export function NationalAdministrativeMapSection({
   boundaryCode: string
 }) {
   const [layer, setLayer] = useState<ProvinceBoundaryFeatureCollection | null>(null)
+  const [readyMap, setReadyMap] = useState<InstanceType<typeof wemapgl.Map> | null>(null)
   const temporalLink = useTemporalLink()
   const [error, setError] = useState('')
   const [selectedCode, setSelectedCode] = useState('')
@@ -176,6 +183,7 @@ export function NationalAdministrativeMapSection({
         <span><i className="is-city" aria-hidden="true" />Thành phố trực thuộc trung ương</span>
       </div>
 
+      {accessToken && !error && layer?.features.length !== 0 && <MapSearchControl map={readyMap} areaID={0} boundaryCode={boundaryCode} />}
       <div className="home-map-workspace">
         <div className="home-map-canvas">
           {error ? (
@@ -189,6 +197,7 @@ export function NationalAdministrativeMapSection({
               selectedCode={selectedCode}
               onSelect={setSelectedCode}
               onHover={setHoveredCode}
+              onMapReady={setReadyMap}
             />
           ) : (
             <div className="home-map-empty">Thiếu WEMAP_ACCESS_TOKEN để hiển thị bản đồ.</div>
@@ -218,7 +227,7 @@ export function NationalAdministrativeMapSection({
               onChange={(event) => setSelectedCode(event.target.value)}
             >
               <option value="">Chọn địa phương</option>
-              {layer?.features.map(({ properties }) => (
+              {pinDaNangFirst(layer?.features.map(({ properties }) => properties) ?? []).map((properties) => (
                 <option key={properties.code} value={properties.code}>
                   {properties.full_name || properties.name}
                 </option>

@@ -12,6 +12,8 @@ import type { MarketMapLayerResult } from '../types/market'
 import { wardPath } from '../utils/geographyPath'
 import { useTemporalLink } from '../utils/temporalSelection'
 import { MarketChoroplethMap } from './MarketChoroplethMap'
+import { MapSearchControl } from './MapSearchControl'
+import type wemapgl from 'wemap-gl-js'
 
 const COLORS = ['#e8f5e9', '#b8dfc2', '#72bd8a', '#2f8f58', '#145c37']
 const PAGE_SIZE = 10
@@ -22,6 +24,7 @@ interface WardData {
   wards: WardSummary[]
   boundaries: WardBoundaryFeatureCollection
   bbox: MapBBox
+  provinceID: number
 }
 
 function validValue(value: number | null | undefined): value is number {
@@ -48,6 +51,7 @@ export function WardMarketRankingSection({ ward, accessToken }: { ward: WardDeta
   const parentCode = ward.parent_code ?? ''
   const parentName = ward.parent_name ?? ''
   const temporalLink = useTemporalLink()
+  const [readyMap, setReadyMap] = useState<InstanceType<typeof wemapgl.Map> | null>(null)
   const [data, setData] = useState<WardData | null>(null)
   const [failure, setFailure] = useState('')
   const [retry, setRetry] = useState(0)
@@ -66,7 +70,7 @@ export function WardMarketRankingSection({ ward, accessToken }: { ward: WardDeta
       getProvinceByCode(parentCode, controller.signal, ward.boundary_code),
     ]).then(([wards, boundaries, province]) => {
       if (!controller.signal.aborted) {
-        setData({ wards, boundaries, bbox: province.bbox })
+        setData({ wards, boundaries, bbox: province.bbox, provinceID: province.id })
         setFailure('')
       }
     }).catch((err: unknown) => {
@@ -173,10 +177,11 @@ export function WardMarketRankingSection({ ward, accessToken }: { ward: WardDeta
             <article><span>Thiếu dữ liệu</span><strong>{result.statistics.no_data_count}</strong></article>
             <article><span>Hạng {ward.full_name}</span><strong>{currentRank ? `#${currentRank.rank}/${ranked.length}` : '—'}</strong></article>
           </div>}
+          {accessToken && <MapSearchControl map={readyMap} areaID={data.provinceID} boundaryCode={ward.boundary_code} />}
           <div className="market-comparison-workspace">
             <div className="market-choropleth-panel">
               {accessToken ? <MarketChoroplethMap accessToken={accessToken} result={result} selectedAreaID={selectedID}
-                focusedAreaID={ward.id} viewportBounds={data.bbox} onSelectArea={selectArea} ariaLabel="Bản đồ xếp hạng các xã/phường trong tỉnh" />
+                focusedAreaID={ward.id} viewportBounds={data.bbox} onSelectArea={selectArea} onMapReady={setReadyMap} ariaLabel="Bản đồ xếp hạng các xã/phường trong tỉnh" />
                 : <div className="map-unavailable">Thiếu WEMAP_ACCESS_TOKEN; vẫn có thể xem bảng xếp hạng.</div>}
               {accessToken && result && <div className="market-map-legend">
                 <div className="market-map-legend-scale">{COLORS.map(color => <i key={color} style={{ backgroundColor: color }} />)}</div>

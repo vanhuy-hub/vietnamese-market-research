@@ -40,13 +40,21 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 	}
 	for _, item := range raw {
 		switch item.Tool {
+		case "get_area_overview":
+			projectOverview(item,add,note)
+		case "list_planning_layers", "get_planning_coverage", "search_planning_projects":
+			projectPlanningArea(item, add, note)
+		case "search_planning_location", "resolve_planning_location", "get_planning_at_point":
+			projectPlanning(item, add, note)
 		case "get_legal_document", "get_legal_document_section", "list_local_legal_documents":
-			projectLegalReader(item,add,note)
+			projectLegalReader(item, add, note)
 		case "evaluate_investment_candidates", "get_area_investment_profile", "get_infrastructure_access", "get_investment_incentives", "get_data_coverage":
-			projectAdvisory(item,add,note)
+			projectAdvisory(item, add, note)
 		case "get_planning_constraints", "get_environmental_constraints", "get_land_policy", "search_land_prices", "list_land_recovery_projects":
-			var gap struct { Message string }
-			if json.Unmarshal(item.Data,&gap)==nil { note(gap.Message) }
+			var gap struct{ Message string }
+			if json.Unmarshal(item.Data, &gap) == nil {
+				note(gap.Message)
+			}
 		case "search_legal_evidence":
 			var hit tools.SearchLegalEvidenceOutput
 			if json.Unmarshal(item.Data, &hit) != nil {
@@ -64,11 +72,20 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 				if legal.DateRank < 0 {
 					legal.EffectiveFrom = ""
 				}
-				add(item.Tool, assistant.Evidence{Kind:"legal", Legal:&legal})
+				add(item.Tool, assistant.Evidence{Kind: "legal", Legal: &legal})
 			}
 
-		case "search_enterprises", "get_enterprise_detail", "get_enterprise_statistics", "find_enterprises_nearby":
-			projectEnterprise(item,add,note)
+		case "list_enterprise_catalogs":
+            var catalogs []struct {Source string `json:"source"`; Label string `json:"label"`; Description string `json:"description"`}
+            if json.Unmarshal(item.Data,&catalogs)==nil {
+                for _, c:=range catalogs {
+                    if c.Source!="" && c.Label!="" {
+                        add(item.Tool,assistant.Evidence{Kind:"catalog",CatalogText:fmt.Sprintf("Danh mục đã đăng ký: %s (source=%s). %s. Đăng ký danh mục không xác nhận đã có hồ sơ.",c.Label,c.Source,boundText(c.Description,300))})
+                    }
+                }
+            }
+        case "search_enterprises", "get_enterprise_detail", "get_enterprise_statistics", "find_enterprises_nearby":
+			projectEnterprise(item, add, note)
 		case "query_indicators":
 			var result mcpquery.QueryResult
 			if json.Unmarshal(item.Data, &result) != nil {
@@ -83,12 +100,31 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 				note("Tra cứu chỉ tiêu: " + result.Status)
 				continue
 			}
+			if snap := result.SnapshotRanking; snap != nil {
+				scope := "Thành phố Đà Nẵng"
+				if len(result.Areas) == 1 && result.Areas[0].FullName != "" {
+					scope = result.Areas[0].FullName
+				}
+				for _, row := range snap.Items {
+					add(item.Tool, assistant.Evidence{
+						Kind: "catalog",
+						CatalogText: fmt.Sprintf(
+							"%s: hạng %d, %s = %v %s. Phạm vi: %s; bộ địa giới: %s. "+
+								"%s, chưa rõ kỳ thống kê. Có %d/%d địa bàn được xếp hạng. Nguồn: %s.",
+							row.Name, row.Rank, snap.Metric, row.Value, snap.Unit,
+							scope, result.BoundaryCode, snap.PeriodLabel,
+							snap.RankedWards, snap.TotalWards, snap.Source,
+						),
+					})
+				}
+				continue
+			}
 			observation := func(area tools.MarketAreaReference, o tools.AreaIndicatorObservation, rank int64) {
 				if o.Year == 0 || o.Unit == "" || (o.Source.Name == "" && o.Source.Table == "") {
 					note("Có dòng số liệu thiếu năm, đơn vị hoặc nguồn nên không được dùng.")
 					return
 				}
-				ev := assistant.Evidence{Kind:"indicator", Area:&area, Observation:&o}
+				ev := assistant.Evidence{Kind: "indicator", Area: &area, Observation: &o}
 				if rank > 0 {
 					ev.DisplayValue = fmt.Sprintf("Hạng %d · %v %s", rank, o.Value, o.Unit)
 				}
@@ -103,9 +139,9 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 				for _, group := range series.Series {
 					for _, point := range group.Points {
 						observation(series.Area, tools.AreaIndicatorObservation{
-							IndicatorCode:series.Indicator.Code, IndicatorName:series.Indicator.Name,
-							Year:point.Year, Value:point.Value, Unit:group.Unit,
-							Dimensions:group.Dimensions, Source:point.Source,
+							IndicatorCode: series.Indicator.Code, IndicatorName: series.Indicator.Name,
+							Year: point.Year, Value: point.Value, Unit: group.Unit,
+							Dimensions: group.Dimensions, Source: point.Source,
 						}, 0)
 					}
 				}
@@ -113,16 +149,24 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 			if rank := result.Ranking; rank != nil {
 				for _, row := range rank.Items {
 					observation(tools.MarketAreaReference{
-						ID:row.AreaID, Code:row.Code, Name:row.Name, FullName:row.FullName,
-						BoundaryCode:rank.Boundary.Code, BoundaryName:rank.Boundary.Name,
+						ID: row.AreaID, Code: row.Code, Name: row.Name, FullName: row.FullName,
+						BoundaryCode: rank.Boundary.Code, BoundaryName: rank.Boundary.Name,
 					}, tools.AreaIndicatorObservation{
-						IndicatorCode:rank.Indicator.Code, IndicatorName:rank.Indicator.Name,
-						Year:rank.Year, Value:row.Value, Unit:row.Unit, Source:row.Source,
+						IndicatorCode: rank.Indicator.Code, IndicatorName: rank.Indicator.Name,
+						Year: rank.Year, Value: row.Value, Unit: row.Unit, Source: row.Source,
 					}, row.Rank)
 				}
 			}
+		case "describe_query_schema":
+			// Metadata chỉ giúp Planner chọn tham số.
+			continue
+
+		case "query_dataset":
+			projectDatasetResult(item.Data, add, note)
+		case "rank_enterprise_wards":
+			projectDatasetResult(item.Data, func(_ string, view assistant.Evidence) { add(item.Tool,view) }, note)
 		default:
-			projectPlaceTool(item.Tool,item.Data,add,note)
+			projectPlaceTool(item.Tool, item.Data, add, note)
 		}
 	}
 	if truncated {

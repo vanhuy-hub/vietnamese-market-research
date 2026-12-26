@@ -28,6 +28,8 @@ type EnterpriseLocation struct {
 	VerificationStatus string
 	LocationSource string
 	Source string
+	Sources []string
+	SourceLabels []string
 	GeocodedAt string
 	ProductionStartYear string
 	EmployeesRaw string

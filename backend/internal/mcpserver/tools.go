@@ -8,6 +8,7 @@ import (
 	"strings"
 	"time"
 
+	"app/internal/assistant"
 	"app/internal/assistant/mcpquery"
 	"app/internal/assistant/tools"
 	"app/internal/domains"
@@ -20,7 +21,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-func NewServer(pool *pgxpool.Pool, googleKey string) (*mcp.Server, error) {
+func NewServer(pool *pgxpool.Pool, googleKey string, mapSearch ...*services.MapSearchService) (*mcp.Server, error) {
 	geography := services.NewGeographyService(repositories.NewSQLCGeographyRepository(pool))
 	market := services.NewMarketService(repositories.NewSQLCMarketRepository(pool))
 	osm := services.NewOSMService(repositories.NewSQLCOSMRepository(pool))
@@ -59,6 +60,7 @@ func NewServer(pool *pgxpool.Pool, googleKey string) (*mcp.Server, error) {
 	if err != nil {
 		return nil, err
 	}
+	screening.ListWards = geography.ListWardsByProvinceCode
 	highlights, err := tools.NewGetAreaHighlightsTool(market)
 	if err != nil {
 		return nil, err
@@ -70,13 +72,38 @@ func NewServer(pool *pgxpool.Pool, googleKey string) (*mcp.Server, error) {
 
 	addRead(server, "resolve_admin_area", "Tìm ID địa bàn thật từ tên tỉnh/xã/phường trong một bộ địa giới. Gọi riêng cho từng vế so sánh; nhiều địa bàn khác nhau không phải là trùng tên. ID trả về dùng cho các tool tiếp theo.", admin.Execute)
 	addRead(server, "get_area_indicators", "Lấy số liệu thực đo cho một area_id, một năm và các mã indicator_codes. Mỗi dòng gồm chỉ tiêu, năm, giá trị, đơn vị và nguồn/bảng nếu có. So sánh thì gọi cho từng địa bàn cùng năm và cùng bộ địa giới. Không bỏ trống danh sách mã trừ khi thật sự cần toàn bộ.", indicators.Execute)
+	overviewTools := assistant.Toolset{
+		GetAdminArea: geography.GetAdminAreaByID,
+		Locality: queries, IndicatorYears: queries, GetAreaIndicators: indicators,
+		GetAreaOSMSummary: &tools.GetAreaOSMSummaryTool{Reader:osm},
+	}
+	addRead(server, "get_area_overview", "Giới thiệu/tổng quan một tỉnh hoặc xã/phường: hành chính, dân số và diện tích, cơ sở hạ tầng, tài nguyên thiên nhiên, chỉ số kinh tế nổi bật. Resolve địa bàn trước; không lấy số liệu tỉnh thay cho xã. Dùng các claim kèm evidence, giữ đúng nguồn/kỳ thống kê, không suy diễn phần thiếu và không dùng làm kết luận đầu tư.", func(ctx context.Context, in assistant.MCPLocalityOverviewInput)(assistant.Result,error){
+		return overviewTools.MCPLocalityOverview(ctx,in,geography.GetWardByProvinceAndCode)
+	})
 	registerLegacyIndicator(server, definition)
 	addRead(server, "get_indicator_definition", "Đọc định nghĩa, đơn vị và nguồn gốc của mã chỉ tiêu; không trả giá trị thực đo của địa bàn.", definition.Execute)
 	addRead(server, "list_available_indicators", "Liệt kê mã, tên và đơn vị chỉ tiêu có dữ liệu ở chính area_id. Dùng để khám phá dữ liệu; không phải giá trị thực đo.", catalog.Execute)
 	addRead(server, "get_indicator_series", "Lấy chuỗi số liệu theo năm cho một chỉ tiêu và một địa bàn. Dùng khi hỏi xu hướng. Mốc năm thiếu không được suy diễn.", series.Execute)
 	addRead(server, "list_available_years", "Liệt kê các năm có dữ liệu của địa bàn, không khẳng định mọi chỉ tiêu có mặt trong mỗi năm.", years.Execute)
 	addRead(server, "list_area_rankings", "Xếp hạng theo một mã chỉ tiêu, năm và bộ địa giới. target_area_id dùng khi hỏi thứ hạng riêng một địa bàn. Không dùng một bảng xếp hạng chỉ tiêu làm kết luận đầu tư.", ranks.Execute)
-	addRead(server, "screen_areas", "Lọc các địa bàn theo ngưỡng số liệu rõ ràng do người dùng yêu cầu. Không tự bịa ngưỡng hoặc diễn giải kết quả lọc là phù hợp đầu tư.", screening.Execute)
+	addRead(
+		server,
+		"screen_areas",
+		"Lọc địa bàn theo một hoặc nhiều điều kiện số liệu AND. "+
+			"Cấp tỉnh: admin_level=1, year là năm thống kê. "+
+			"Lọc xã/phường phải resolve tỉnh trước, truyền admin_level=3 "+
+			"và parent_area_id từ resolver. "+
+			"Đà Nẵng sau sáp nhập dùng boundary_code=vn_admin_2025_34. "+
+			"Dân số bản chụp dùng danang_map_ward_population; "+
+			"mật độ bản chụp dùng danang_map_ward_population_density. "+
+			"Với hai mã bản chụp, bỏ year, không tự chọn năm thống kê. "+
+			"Không trộn chỉ tiêu theo năm và bản chụp. "+
+			"gt là lớn hơn, gte là lớn hơn hoặc bằng. "+
+			"sort_indicator_code có thể khác chỉ tiêu dùng để lọc. "+
+			"Lọc toàn bộ tập trước khi sort và phân trang, limit tối đa 30 với bản chụp. "+
+			"Nếu có năm thống kê cụ thể mà bản chụp không đáp ứng được, báo thiếu dữ liệu.",
+		screening.Execute,
+	)
 	addRead(server, "get_area_highlights", "Lấy chỉ tiêu nổi bật và thứ hạng của một địa bàn trong một năm, theo dữ liệu và mẫu so sánh của kho.", highlights.Execute)
 
 	resolver := tools.ResolveIndicatorTool{Catalog: catalog, Aliases: queries}
@@ -171,22 +198,27 @@ func NewServer(pool *pgxpool.Pool, googleKey string) (*mcp.Server, error) {
 		SectionKey string `json:"section_key"`
 	}) (legalSectionToolOutput, error) {
 		_, doc, err := reader.Resolve(ctx, strings.TrimSpace(in.Key))
-		if err!=nil { return legalSectionToolOutput{},err }
-		section, err:=reader.Section(ctx,strings.TrimSpace(in.Key),in.SectionKey)
-		return legalSectionToolOutput{Document:doc,SectionDetail:section},err
+		if err != nil {
+			return legalSectionToolOutput{}, err
+		}
+		section, err := reader.Section(ctx, strings.TrimSpace(in.Key), in.SectionKey)
+		return legalSectionToolOutput{Document: doc, SectionDetail: section}, err
 	})
 
 	query := mcpquery.Service{
 		DB: queries, ResolveArea: admin.Execute, Snapshot: indicators.Execute,
 		Series: series.Execute, Rank: ranks.Execute, Definition: definition.Execute,
+		ListWards: geography.ListWardsByProvinceCode,
 	}
 	addRead(server, "search_data_catalog", "Tìm mã chỉ tiêu thật từ tên/từ đồng nghĩa tiếng Việt. Có thể gửi tên địa bàn để nhận các năm có dữ liệu cho từng chỉ tiêu. Trả metadata, không trả số đo. Khi chưa biết mã, tra trước khi gọi query_indicators.", query.Search)
-	addRead(server, "query_indicators", "Tool ưu tiên cho câu hỏi số liệu: lookup một địa bàn, compare nhiều địa bàn và chỉ tiêu trong cùng năm/bộ địa giới, series chuỗi năm, rank xếp hạng cấp tỉnh. Dùng mã chỉ tiêu đã xác minh; nhập tên từng địa bàn riêng. Trả giá trị, đơn vị, năm, nguồn và các ô thiếu; không tự đổi năm nếu có yêu cầu cụ thể. Không dùng cho luật/quy hoạch hay OSM.", query.Query)
-
+	addRead(server, "query_indicators", "Tra chỉ tiêu: lookup, compare, series hoặc rank. Với rank xã/phường, truyền rank_parent là tên tỉnh/thành, không truyền areas. Nếu hỏi xếp hạng dân số hoặc mật độ xã/phường Đà Nẵng mà không yêu cầu năm thống kê, dùng danang_map_ward_population hoặc danang_map_ward_population_density với rank_parent=Thành phố Đà Nẵng và bỏ year. Đây là bản chụp, không phải số liệu thống kê theo năm. Các chỉ tiêu theo năm dùng mã từ catalog; không tự bịa hoặc đổi năm.", query.Query)
 	registerGeography(server, geography, queries)
 	registerOSM(server, osm, geography)
 	registerEnterpriseTools(server, queries)
 	registerConstraintCoverage(server)
+ var search *services.MapSearchService
+ if len(mapSearch)>0 { search=mapSearch[0] }
+ registerPlanningTools(server,pool,geography,search)
 	return server, nil
 }
 
@@ -317,8 +349,8 @@ func registerGeography(s *mcp.Server, geo *services.GeographyService, q *dbgen.Q
 	})
 }
 
-
 type legalSectionToolOutput struct {
 	Document legalreader.Document `json:"document"`
 	legalreader.SectionDetail
 }
+

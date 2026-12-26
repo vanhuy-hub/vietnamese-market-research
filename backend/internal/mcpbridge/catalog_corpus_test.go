@@ -19,7 +19,7 @@ func TestMCP100QuestionCatalogRegression(t *testing.T) {
 		if i<51 || i>=60 { prior="" }
 		got:=chooseDomain(parts[1],prior)
 		tools:=toolsForDomain(got)
-		if len(tools)<3 || len(tools)>15 || tools["execute_sql"] || tools["delete_data"] {
+		if len(tools)<3 || len(tools)>22 || tools["execute_sql"] || tools["delete_data"] {
 			t.Errorf("case %d: invalid catalog %s %v",i+1,got,tools)
 		}
 		if i>=50 && i<60 {

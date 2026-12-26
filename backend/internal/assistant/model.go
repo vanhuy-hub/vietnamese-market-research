@@ -88,6 +88,7 @@ type Route struct {
 }
 
 type Evidence struct {
+	SourceURL string `json:"source_url,omitempty"`
 	AdvisoryAsOf string `json:"advisory_as_of,omitempty"`
 	AdvisoryReport *advisory.Report `json:"advisory_report,omitempty"`
 	DisplayValue string `json:"display_value,omitempty"`

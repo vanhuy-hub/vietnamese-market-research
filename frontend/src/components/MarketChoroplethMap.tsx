@@ -42,6 +42,7 @@ interface MarketChoroplethMapProps {
   ariaLabel?: string
   selectedAreaID: number | null
   onSelectArea: (areaID: number) => void
+  onMapReady?: (map: InstanceType<typeof wemapgl.Map> | null) => void
 }
 
 function valueColor(
@@ -102,6 +103,7 @@ export function MarketChoroplethMap({
   result,
   selectedAreaID,
   onSelectArea,
+  onMapReady,
   viewportBounds,
   focusedAreaID,
   ariaLabel = 'Bản đồ so sánh giá trị chỉ tiêu giữa các tỉnh, thành phố',
@@ -125,7 +127,7 @@ export function MarketChoroplethMap({
       center: [106.4, 16.2],
       zoom: 4.45,
       minZoom: 3.5,
-      maxZoom: 12,
+      maxZoom: 18,
     })
 
     mapRef.current = map
@@ -195,14 +197,16 @@ export function MarketChoroplethMap({
       })
 
       setMapReady(true)
+      onMapReady?.(map)
     })
 
     return () => {
       setMapReady(false)
+      onMapReady?.(null)
       map.remove()
       mapRef.current = null
     }
-  }, [accessToken])
+  }, [accessToken, onMapReady])
 
   useEffect(() => {
     const map = mapRef.current

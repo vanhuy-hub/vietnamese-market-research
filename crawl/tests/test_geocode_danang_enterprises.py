@@ -1,6 +1,7 @@
 """Unit tests for address normalization and candidate validation (no HTTP)."""
 import importlib.util
 import unittest
+from unittest.mock import patch
 from pathlib import Path
 
 SPEC = importlib.util.spec_from_file_location(
@@ -12,6 +13,24 @@ SPEC.loader.exec_module(module)
 
 
 class GeocodingTests(unittest.TestCase):
+    def test_default_output_and_cache_are_separate(self):
+        self.assertEqual(module.DEFAULT_OUT, module.BACKEND_DATA / "danang-enterprises-nominatim-staging")
+        self.assertEqual(module.CACHE_DIR, module.DATA / "danang-enterprises-staging" / "cache")
+    def test_atomic_replace_retries_permission_error(self):
+        temp = Path("cache.json.tmp")
+        path = Path("cache.json")
+        with patch.object(type(temp), "replace", side_effect=[PermissionError(), PermissionError(), None]) as commit, patch.object(module.time, "sleep") as sleep:
+            module.replace_json_file(temp, path)
+        self.assertEqual(commit.call_count, 3)
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [0.25, 0.5])
+
+    def test_atomic_replace_permanently_locked(self):
+        temp = Path("cache.json.tmp")
+        with patch.object(type(temp), "replace", side_effect=PermissionError()) as commit, patch.object(module.time, "sleep"):
+            with self.assertRaises(PermissionError):
+                module.replace_json_file(temp, Path("cache.json"))
+        self.assertEqual(commit.call_count, 7)
+
     def test_address(self):
         address = module.normalize_address("Lo D3, KCN Hoa Khanh, Q. Lien Chieu")
         self.assertIn("da nang", module.folded(address))

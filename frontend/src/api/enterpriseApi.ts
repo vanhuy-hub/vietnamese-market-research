@@ -6,7 +6,7 @@ export async function getEnterpriseDirectory(areaID: number, boundaryCode: strin
   const url = new URL(API_BASE_URL + '/api/v1/enterprises')
   url.searchParams.set('area_id', String(areaID))
   url.searchParams.set('boundary_code', boundaryCode)
-  url.searchParams.set('limit', '1000')
+  url.searchParams.set('limit', '3000')
   const response = await fetch(url, { headers: { Accept: 'application/json' }, signal })
   if (!response.ok) throw new Error(`Không tải được doanh nghiệp (HTTP ${response.status}).`)
   const payload = await response.json() as { data: EnterpriseDirectory }

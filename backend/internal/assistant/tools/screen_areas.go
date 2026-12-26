@@ -22,7 +22,12 @@ type AreaScreener interface {
 }
 
 type ScreenAreasTool struct {
-	market AreaScreener
+	market    AreaScreener
+	ListWards func(
+		context.Context,
+		string,
+		string,
+	) ([]domains.WardSummary, error)
 }
 
 func NewScreenAreasTool(
@@ -42,10 +47,10 @@ type ScreenAreaCriterionInput struct {
 }
 
 type ScreenAreasInput struct {
-	AdminLevel int16 `json:"admin_level,omitempty"`
-	ParentAreaID int64 `json:"parent_area_id,omitempty"`
+	AdminLevel   int16  `json:"admin_level,omitempty"`
+	ParentAreaID int64  `json:"parent_area_id,omitempty"`
 	BoundaryCode string `json:"boundary_code,omitempty"`
-	Year         int16  `json:"year"`
+	Year         int16  `json:"year,omitempty"`
 
 	Criteria []ScreenAreaCriterionInput `json:"criteria"`
 
@@ -86,15 +91,16 @@ type ScreenAreaItemOutput struct {
 
 type ScreenAreasOutput struct {
 	Boundary MarketBoundaryOutput `json:"boundary"`
-	Year     int16                `json:"year"`
+	Year     int16                `json:"year,omitempty"`
 
 	Criteria []ScreenCriterionOutput `json:"criteria"`
 
 	SortIndicator IndicatorDefinitionOutput `json:"sort_indicator"`
 	SortDirection string                    `json:"sort_direction"`
 
-	Total int64                  `json:"total"`
-	Items []ScreenAreaItemOutput `json:"items"`
+	Total    int64                  `json:"total"`
+	Items    []ScreenAreaItemOutput `json:"items"`
+	Snapshot *WardSnapshotScreen    `json:"snapshot,omitempty"`
 }
 
 func (tool *ScreenAreasTool) Execute(
@@ -130,13 +136,30 @@ func (tool *ScreenAreasTool) Execute(
 	if sortCode == "" {
 		sortCode = criteria[0].IndicatorCode
 	}
+	if usesWardSnapshot(criteria, sortCode) {
+		return tool.screenWardSnapshot(ctx, input, criteria, sortCode)
+	}
+
+	if input.Year == 0 {
+		return ScreenAreasOutput{}, errors.New(
+			"year is required for annual screening",
+		)
+	}
+	if input.AdminLevel != 0 && input.AdminLevel != 1 &&
+		input.AdminLevel != 3 {
+		return ScreenAreasOutput{}, errors.New("unsupported admin_level")
+	}
 
 	run := tool.market.ScreenAreas
-	if input.AdminLevel==3 || input.ParentAreaID!=0 {
-		scoped,ok:=tool.market.(interface { ScreenAreasScoped(context.Context,string,int16,[]domains.ScreeningCriterionInput,string,string,int32,int32,int16,int64)(domains.ScreeningResult,error) })
-		if !ok {return ScreenAreasOutput{},errors.New("scoped screening unavailable")}
-		run=func(ctx context.Context,b string,y int16,c []domains.ScreeningCriterionInput,s,d string,l,o int32)(domains.ScreeningResult,error){
-			return scoped.ScreenAreasScoped(ctx,b,y,c,s,d,l,o,input.AdminLevel,input.ParentAreaID)
+	if input.AdminLevel == 3 || input.ParentAreaID != 0 {
+		scoped, ok := tool.market.(interface {
+			ScreenAreasScoped(context.Context, string, int16, []domains.ScreeningCriterionInput, string, string, int32, int32, int16, int64) (domains.ScreeningResult, error)
+		})
+		if !ok {
+			return ScreenAreasOutput{}, errors.New("scoped screening unavailable")
+		}
+		run = func(ctx context.Context, b string, y int16, c []domains.ScreeningCriterionInput, s, d string, l, o int32) (domains.ScreeningResult, error) {
+			return scoped.ScreenAreasScoped(ctx, b, y, c, s, d, l, o, input.AdminLevel, input.ParentAreaID)
 		}
 	}
 	result, err := run(

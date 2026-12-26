@@ -20,7 +20,7 @@ func NewEnterpriseService(repository domains.EnterpriseDirectoryRepository) *Ent
 func (s *EnterpriseService) ListDirectory(ctx context.Context, areaID int64, boundaryCode string, limit int32) (domains.EnterpriseDirectory, error) {
     boundaryCode = strings.TrimSpace(boundaryCode)
     if limit == 0 { limit = 1000 }
-    if areaID <= 0 || boundaryCode == "" || len(boundaryCode) > 100 || limit < 1 || limit > 1000 {
+    if areaID <= 0 || boundaryCode == "" || len(boundaryCode) > 100 || limit < 1 || limit > 3000 {
         return domains.EnterpriseDirectory{}, utils.NewAppError("VALIDATION_ERROR", "Invalid enterprise directory query", http.StatusUnprocessableEntity, nil)
     }
     if err := s.repository.ValidateArea(ctx, areaID, boundaryCode); err != nil {

@@ -1,0 +1,1 @@
+DROP VIEW IF EXISTS mcp_public.enterprise_directory;

@@ -83,7 +83,12 @@ func (a *Answerer) AnswerTurn(parent context.Context, req assistant.Request,
 	if state.MCP != nil && state.MCP.Scope != nil && (domain == previous || domain == "general") {
 		history.VerifiedScope = contextLabels(*state.MCP.Scope)
 	}
-	raw, sources, err := a.engine.RunWithTools(ctx, q, history, false, projectSources, toolsForDomain(domain))
+	var trustedOverview *assistant.Result
+	prepare := func(items []mcpagent.Evidence) ([]mcpagent.Evidence,[]string) {
+		if domain=="overview" { trustedOverview=singleTrustedOverview(items) }
+		return projectSources(items)
+	}
+	raw, sources, err := a.engine.RunWithTools(ctx, q, history, false, prepare, toolsForDomain(domain),func()bool{return trustedOverview!=nil})
 	if parent.Err() != nil { return assistant.Result{}, state, parent.Err() }
 
 	result := assistant.Result{Status:"insufficient_evidence"}
@@ -100,9 +105,15 @@ func (a *Answerer) AnswerTurn(parent context.Context, req assistant.Request,
 			result.AsOf=row.AdvisoryAsOf
 		}
 	}
+	if trustedOverview!=nil {
+		// The tool already produced a complete, sourced overview. Preserve
+		// its structure even if optional model composition failed.
+		result=*trustedOverview
+	} else {
 	if err != nil {
 		if len(result.Evidence)>0 {
 			result.Status, result.Message = "lookup_only", "Đã tra được nguồn bên dưới, nhưng chưa tổng hợp được câu trả lời."
+			appendEnterpriseReferenceWarning(&result)
 			return result, state, nil
 		}
 		status, code := http.StatusServiceUnavailable, "ASSISTANT_UNAVAILABLE"
@@ -146,6 +157,8 @@ func (a *Answerer) AnswerTurn(parent context.Context, req assistant.Request,
 	default:
 		if result.Message == "" { result.Message = "Chưa tìm được nguồn đủ để trả lời câu hỏi này." }
 	}
+	}
+	appendEnterpriseReferenceWarning(&result)
 	next := state
 	recent := append(history.PriorQuestions, boundText(q,1200))
 	if len(recent)>3 { recent = recent[len(recent)-3:] }

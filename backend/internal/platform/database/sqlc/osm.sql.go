@@ -210,6 +210,13 @@ WITH rules AS (
         $5::double precision,
         4326
     ) AS geom
+), local_bounds AS (
+    SELECT CASE WHEN $6::bigint = 0 THEN bounds.geom
+                ELSE ST_Intersection(bounds.geom, area.geom) END AS geom
+    FROM bounds
+    LEFT JOIN gis.admin_areas area
+      ON area.id = $6::bigint
+     AND area.boundary_set_id = $7::bigint
 ), spatial_features AS MATERIALIZED (
     SELECT
         feature.id,
@@ -224,21 +231,26 @@ WITH rules AS (
     LEFT JOIN rules r ON r.stored_type=feature.feature_type AND r.subtype=feature.subtype
     CROSS JOIN bounds
     WHERE feature.is_active
-      AND COALESCE(r.canonical,feature.feature_type) = ANY($6::text[])
+      AND COALESCE(r.canonical,feature.feature_type) = ANY($8::text[])
       AND feature.geom && bounds.geom
       AND ST_Intersects(feature.geom, bounds.geom)
 ), filtered_features AS MATERIALIZED (
     SELECT feature.id, feature.osm_type, feature.osm_id, feature.feature_type, feature.subtype, feature.name, feature.source_snapshot, feature.geom
     FROM spatial_features AS feature
+    CROSS JOIN local_bounds
     WHERE (
-        $7::bigint = 0
+        $6::bigint = 0
         OR EXISTS (
             SELECT 1
             FROM gis.osm_feature_admin_areas AS membership
             WHERE membership.feature_id = feature.id
-              AND membership.boundary_set_id = $8::bigint
-              AND membership.admin_area_id = $7::bigint
+              AND membership.boundary_set_id = $7::bigint
+              AND membership.admin_area_id = $6::bigint
         )
+    )
+    AND (
+        feature.feature_type NOT IN ('local_road', 'alley', 'service_road', 'path')
+        OR ST_Intersects(feature.geom, local_bounds.geom)
     )
     ORDER BY feature.feature_type, feature.id
     LIMIT $9::integer
@@ -252,6 +264,8 @@ WITH rules AS (
         COALESCE(feature.name, '')::text AS name,
         feature.source_snapshot,
         CASE
+            WHEN feature.feature_type IN ('local_road', 'alley', 'service_road', 'path')
+                THEN ST_CollectionExtract(ST_Intersection(feature.geom, local_bounds.geom), 2)
             WHEN feature.feature_type IN (
                 'railway_station', 'hospital', 'university'
             ) AND ST_Dimension(feature.geom) > 0
@@ -265,6 +279,7 @@ WITH rules AS (
         END AS response_geom
     FROM filtered_features AS feature
     CROSS JOIN bounds
+    CROSS JOIN local_bounds
 )
 SELECT
     id,
@@ -287,9 +302,9 @@ type ListOSMFeaturesParams struct {
 	MinLatitude       float64
 	MaxLongitude      float64
 	MaxLatitude       float64
-	FeatureTypes      []string
 	AreaID            int64
 	BoundarySetID     int64
+	FeatureTypes      []string
 	ResultLimit       int32
 	SimplifyTolerance float64
 }
@@ -312,9 +327,9 @@ func (q *Queries) ListOSMFeatures(ctx context.Context, arg ListOSMFeaturesParams
 		arg.MinLatitude,
 		arg.MaxLongitude,
 		arg.MaxLatitude,
-		arg.FeatureTypes,
 		arg.AreaID,
 		arg.BoundarySetID,
+		arg.FeatureTypes,
 		arg.ResultLimit,
 		arg.SimplifyTolerance,
 	)

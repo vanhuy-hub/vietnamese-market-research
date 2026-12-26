@@ -7,15 +7,17 @@ import (
 	"golang.org/x/text/unicode/norm"
 )
 
-var sharedTools = []string{"resolve_admin_area", "search_data_catalog", "query_indicators"}
+var sharedTools = []string{"get_area_overview","resolve_admin_area", "search_data_catalog", "query_indicators", "search_planning_location", "resolve_planning_location", "get_planning_at_point", "list_enterprise_catalogs", "search_enterprises", "get_enterprise_statistics"}
 var domainTools = map[string][]string{
-	"enterprise": {"search_enterprises","get_enterprise_detail","get_enterprise_statistics","find_enterprises_nearby","get_admin_area","search_named_osm"},
-	"market": {"get_indicator_definition","list_indicator_coverage","get_area_highlights","screen_areas","list_available_years","list_boundary_sets"},
+	"overview": {"get_admin_area","list_wards","list_locality_neighbors","get_area_osm_summary","get_area_highlights","list_available_years","describe_query_schema","query_dataset"},
+	"planning": {"list_planning_layers","get_planning_coverage","search_planning_projects","describe_query_schema","query_dataset","get_admin_area", "get_locality_boundary", "resolve_legal_document", "search_legal_evidence", "get_planning_constraints"},
+	"enterprise": {"rank_enterprise_wards","get_enterprise_detail","find_enterprises_nearby","get_admin_area","search_named_osm","describe_query_schema","query_dataset"},
+	"market": {"rank_enterprise_wards","describe_query_schema","query_dataset","get_indicator_definition","list_indicator_coverage","get_area_highlights","screen_areas","list_available_years","list_boundary_sets"},
 	"geography": {"resolve_admin_area_at_date","list_boundary_sets","list_provinces","list_wards","get_admin_area","get_locality_boundary","list_locality_neighbors","list_province_lineage","get_boundary_coverage"},
 	"osm": {"get_area_osm_summary","list_area_osm_features","search_named_osm","list_nearby_osm","distance_to_osm","list_osm_snapshots","list_historical_osm","list_boundary_sets","rank_area_osm","get_area_osm_feature","list_osm_feature_wards"},
 	"legal": {"resolve_legal_document","search_legal_evidence","list_local_legal_documents","get_legal_document","get_legal_document_section","get_investment_incentives","get_land_policy"},
-	"advisory": {"evaluate_investment_candidates","get_area_investment_profile","get_infrastructure_access","get_investment_incentives","get_planning_constraints","get_environmental_constraints","get_data_coverage","search_land_prices","list_land_recovery_projects","get_area_osm_summary","search_legal_evidence","resolve_legal_document"},
-	"general": {"resolve_legal_document","search_legal_evidence","get_area_osm_summary","list_area_osm_features","list_locality_neighbors","list_province_lineage","list_provinces","list_wards","get_boundary_coverage","evaluate_investment_candidates","get_indicator_definition","search_land_prices"},
+	"advisory": {"rank_enterprise_wards","list_planning_layers","get_planning_coverage","search_planning_projects","describe_query_schema","query_dataset","evaluate_investment_candidates","get_area_investment_profile","get_infrastructure_access","get_investment_incentives","get_planning_constraints","get_environmental_constraints","get_data_coverage","search_land_prices","list_land_recovery_projects","get_area_osm_summary","search_legal_evidence","resolve_legal_document"},
+	"general": {"rank_enterprise_wards","list_planning_layers","get_planning_coverage","search_planning_projects","describe_query_schema","query_dataset","resolve_legal_document","search_legal_evidence","get_area_osm_summary","list_area_osm_features","list_locality_neighbors","list_province_lineage","list_provinces","list_wards","get_boundary_coverage","evaluate_investment_candidates","get_indicator_definition","search_land_prices"},
 }
 
 func foldText(s string) string {
@@ -40,6 +42,9 @@ func hasWords(q string, phrases ...string) bool {
 func chooseDomain(question, previous string) string {
 	q := foldText(question)
 	switch {
+	case hasWords(q,"gioi thieu","tong quan","so luoc","thong tin tong quan") &&
+		!hasWords(q,"web","website","chatbot","he thong","chuc nang","so sanh","dau tu","quy hoach","luat","doanh nghiep","chi tieu","dan so","dien tich","co so ha tang","tai nguyen","kinh te"):
+		return "overview"
 	case hasWords(q,"luat","dieu khoan","khoan luat","nghi dinh","nghi quyet","van ban","hieu luc","phap ly","trach nhiem doanh nghiep","trach nghiem doanh nghiep"):
 		return "legal"
 	case hasWords(q,"ma so thue","mst","cong ty","ho so doanh nghiep","danh muc doanh nghiep","doanh nghiep cong nghiep ho tro","liet ke doanh nghiep","tim doanh nghiep","doanh nghiep gan","danh sach doanh nghiep") ||
@@ -47,6 +52,8 @@ func chooseDomain(question, previous string) string {
 		return "enterprise"
 	case hasWords(q,"doanh nghiep dang hoat dong","so doanh nghiep") && hasWords(q,"nam","dang hoat dong"):
 		return "market"
+	case hasWords(q,"quy hoach","quy hoach dat","loai dat","phan khu","mat do xay dung","tang cao xay dung") && !hasWords(q,"dau tu","nen mo","de mo","logistics","logictic","kho hang","gia dat","uu dai"):
+		return "planning"
 	case hasWords(q,"dau tu","nen mo","de mo","dia diem dat kho","uu tien gia dat","gia dat","quy hoach","ra quyet dinh","danh gia phu hop","uu dai","logistics","logictic","kho lanh","kho hang","dat kho","mo kho","trung tam phan phoi","ship hang"):
 		return "advisory"
 	case hasWords(q,"osm","openstreetmap","benh vien","truong hoc","song ho","san bay","cang bien","cao toc","ban kinh","khu cong nghiep","co so ha tang","ha tang"):

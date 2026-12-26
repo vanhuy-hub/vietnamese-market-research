@@ -113,6 +113,9 @@ SELECT
     l.verification_status,
     l.location_source,
     e.source,
+    ARRAY(SELECT s.source FROM business.enterprise_sources s WHERE s.enterprise_id=e.id ORDER BY s.source)::text[] AS sources,
+    ARRAY(SELECT c.label FROM business.enterprise_sources s JOIN business.enterprise_catalogs c ON c.source=s.source
+        WHERE s.enterprise_id=e.id ORDER BY s.source)::text[] AS source_labels,
     l.geocoded_at,
     coalesce(e.raw_data->>'production_start_year', '')::text AS production_start_year,
     coalesce(e.raw_data->>'employees_raw', '')::text AS employees_raw,
@@ -160,6 +163,8 @@ type ListEnterpriseDirectoryLocationsRow struct {
 	VerificationStatus  string
 	LocationSource      string
 	Source              string
+	Sources             []string
+	SourceLabels        []string
 	GeocodedAt          pgtype.Timestamptz
 	ProductionStartYear string
 	EmployeesRaw        string
@@ -196,6 +201,8 @@ func (q *Queries) ListEnterpriseDirectoryLocations(ctx context.Context, arg List
 			&i.VerificationStatus,
 			&i.LocationSource,
 			&i.Source,
+			&i.Sources,
+			&i.SourceLabels,
 			&i.GeocodedAt,
 			&i.ProductionStartYear,
 			&i.EmployeesRaw,
@@ -212,33 +219,11 @@ func (q *Queries) ListEnterpriseDirectoryLocations(ctx context.Context, arg List
 	return items, nil
 }
 
-const markDanangEnterpriseOfficeForRecheck = `-- name: MarkDanangEnterpriseOfficeForRecheck :execrows
-UPDATE business.enterprise_locations
-SET verification_status = 'needs_recheck',
-    import_snapshot_at = $1::text::timestamptz, updated_at = now()
-WHERE enterprise_id = $2::bigint AND location_key = 'office'
-  AND verification_status <> 'verified'
-  AND import_snapshot_at <= $1::text::timestamptz
-`
-
-type MarkDanangEnterpriseOfficeForRecheckParams struct {
-	SnapshotAt   string
-	EnterpriseID int64
-}
-
-func (q *Queries) MarkDanangEnterpriseOfficeForRecheck(ctx context.Context, arg MarkDanangEnterpriseOfficeForRecheckParams) (int64, error) {
-	result, err := q.db.Exec(ctx, markDanangEnterpriseOfficeForRecheck, arg.SnapshotAt, arg.EnterpriseID)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
-}
-
 const queryMCPEnterpriseDirectory = `-- name: QueryMCPEnterpriseDirectory :one
 WITH args AS (
     SELECT $1::text::jsonb AS j
 ), p AS (
-    SELECT j->>'mode' AS mode, j->>'query' AS term, j->>'industry' AS industry,
+    SELECT j->>'mode' AS mode, j->>'query' AS term, j->>'industry' AS industry, coalesce(nullif(j->>'source',''),'all') AS source,
         (j->>'area_id')::bigint AS area_id, j->>'boundary_code' AS boundary_code,
         (j->>'enterprise_id')::bigint AS enterprise_id,
         (j->>'limit')::integer AS row_limit, (j->>'radius_m')::double precision AS radius_m,
@@ -251,14 +236,27 @@ WITH args AS (
     JOIN gis.boundary_sets b ON b.id=a.boundary_set_id AND b.code=p.boundary_code
     WHERE a.admin_level IN (1,3)
 ), matches AS (
-    SELECT e.id, e.name, e.tax_code, e.industry_code, e.industry_name, e.industry_group,
-        e.office_address, e.source_file, e.source_updated_at, e.status, e.established_date,
-        e.raw_data->>'production_start_year' AS production_start_year,
-        e.raw_data->>'employees_raw' AS employees_as_reported,
-        e.raw_data->>'site_area_raw' AS site_area_as_reported,
+    SELECT e.id, member.name, member.tax_code, member.industry_code, member.industry_name, member.industry_group,
+        member.office_address, member.source_file, member.import_snapshot_at, e.status, e.established_date,
+        member.source AS source,
+        (SELECT c.label FROM business.enterprise_catalogs c WHERE c.source=member.source) AS source_label,
+        ARRAY(SELECT s.source FROM business.enterprise_sources s WHERE s.enterprise_id=e.id ORDER BY s.source)::text[] AS sources,
+        member.raw_data->>'production_start_year' AS production_start_year,
+        member.raw_data->>'employees_raw' AS employees_as_reported,
+        member.raw_data->>'site_area_raw' AS site_area_as_reported,
         loc.ward_id, loc.ward_code, loc.ward_name, loc.latitude, loc.longitude,
         loc.location_accuracy, loc.verification_status, loc.geocoded_at, loc.distance_m
     FROM p CROSS JOIN business.enterprises e
+    JOIN LATERAL (
+        SELECT s.enterprise_id, s.source, s.source_key, s.source_file, s.source_sha256, s.import_snapshot_at, s.raw_data, s.name, s.tax_code, s.industry_code, s.industry_name, s.industry_group, s.office_address, s.created_at, s.updated_at
+        FROM business.enterprise_sources s
+        WHERE s.enterprise_id=e.id AND (p.source='all' OR s.source=p.source)
+          AND (p.term='' OR s.tax_code=p.term OR strpos(lower(public.unaccent(s.name)),lower(public.unaccent(p.term)))>0)
+          AND (p.industry='' OR s.industry_code=p.industry OR strpos(
+              lower(public.unaccent(concat_ws(' ',s.industry_group,s.industry_name))),lower(public.unaccent(p.industry)))>0)
+        ORDER BY (s.source=e.source) DESC, s.import_snapshot_at DESC, s.source
+        LIMIT 1
+    ) member ON true
     LEFT JOIN LATERAL (
         SELECT w.id AS ward_id, w.code AS ward_code, w.name AS ward_name,
             ST_Y(l.geom) AS latitude, ST_X(l.geom) AS longitude,
@@ -268,21 +266,20 @@ WITH args AS (
         JOIN gis.admin_areas w ON w.id=l.admin_area_id AND w.boundary_set_id=l.boundary_set_id AND w.admin_level=3
         JOIN gis.boundary_sets b ON b.id=l.boundary_set_id AND b.code=p.boundary_code
         WHERE l.enterprise_id=e.id AND l.location_key='office'
+          AND lower(regexp_replace(btrim(l.address),'[[:space:]]+',' ','g')) =
+              lower(regexp_replace(btrim(member.office_address),'[[:space:]]+',' ','g'))
           AND l.verification_status IN ('unverified','verified')
+          -- Include the same unverified/verified map locations; retain source/address matching.
           AND (p.area_id=0 OR EXISTS (
               SELECT 1 FROM scope s
               WHERE (s.admin_level=3 AND s.id=w.id) OR (s.admin_level=1 AND s.id=w.parent_id)
           ))
           AND (p.mode<>'nearby' OR ST_DWithin(l.geom::geography,p.anchor::geography,p.radius_m))
     ) loc ON true
-    WHERE e.source='danang_supporting_industries'
-      AND (p.enterprise_id=0 OR e.id=p.enterprise_id)
+    WHERE (p.enterprise_id=0 OR e.id=p.enterprise_id)
       AND (p.area_id=0 AND p.mode<>'nearby' OR loc.ward_id IS NOT NULL)
-      AND (p.term='' OR e.tax_code=p.term OR strpos(lower(public.unaccent(e.name)),lower(public.unaccent(p.term)))>0)
-      AND (p.industry='' OR e.industry_code=p.industry OR strpos(
-          lower(public.unaccent(concat_ws(' ',e.industry_group,e.industry_name))),lower(public.unaccent(p.industry)))>0)
 ), page AS (
-    SELECT id, name, tax_code, industry_code, industry_name, industry_group, office_address, source_file, source_updated_at, status, established_date, production_start_year, employees_as_reported, site_area_as_reported, ward_id, ward_code, ward_name, latitude, longitude, location_accuracy, verification_status, geocoded_at, distance_m FROM matches WHERE (SELECT mode FROM p)<>'statistics'
+    SELECT id, name, tax_code, industry_code, industry_name, industry_group, office_address, source_file, import_snapshot_at, status, established_date, source, source_label, sources, production_start_year, employees_as_reported, site_area_as_reported, ward_id, ward_code, ward_name, latitude, longitude, location_accuracy, verification_status, geocoded_at, distance_m FROM matches WHERE (SELECT mode FROM p)<>'statistics'
     ORDER BY distance_m NULLS LAST, name, id
     LIMIT (SELECT row_limit FROM p)
 ), industries AS (
@@ -295,10 +292,21 @@ WITH args AS (
     GROUP BY ward_code,ward_name ORDER BY 3 DESC,1 LIMIT (SELECT row_limit FROM p)
 )
 SELECT jsonb_build_object(
-    'scope_valid', p.area_id=0 OR EXISTS(SELECT 1 FROM scope),
+    'scope_valid', (p.area_id=0 OR EXISTS(SELECT 1 FROM scope))
+        AND (p.source='all' OR EXISTS(SELECT 1 FROM business.enterprise_catalogs c WHERE c.source=p.source)),
+    'message', CASE WHEN p.source<>'all' AND NOT EXISTS(SELECT 1 FROM business.enterprise_catalogs c WHERE c.source=p.source)
+        THEN 'Danh mục không được đăng ký. Dùng list_enterprise_catalogs để tìm mã hợp lệ.'
+        WHEN p.area_id<>0 AND NOT EXISTS(SELECT 1 FROM scope) THEN 'Địa bàn không thuộc bộ địa giới đã chọn.' END,
+    'source_scope',p.source,
+    'source_label', CASE WHEN p.source='all' THEN 'Các danh mục đã nhập, hợp nhất theo doanh nghiệp'
+        ELSE (SELECT c.label FROM business.enterprise_catalogs c WHERE c.source=p.source) END,
     'area_id',p.area_id,'area_name',(SELECT name FROM scope),'boundary_code',p.boundary_code,
     'matched_count',(SELECT count(*) FROM matches),
     'located_count',(SELECT count(*) FROM matches WHERE ward_id IS NOT NULL),
+    'reference_location_count',(SELECT count(*) FROM matches WHERE ward_id IS NOT NULL
+        AND (verification_status <> 'verified' OR location_accuracy <> 'verified_exact')),
+    'mvp_location_count',(SELECT count(*) FROM matches WHERE ward_id IS NOT NULL
+        AND location_accuracy = 'mvp_unverified_candidate'),
     'truncated',p.mode<>'statistics' AND (SELECT count(*) FROM matches)>p.row_limit,
     'group_limit',p.row_limit,
     'radius_m',CASE WHEN p.mode='nearby' THEN p.radius_m END,
@@ -314,125 +322,4 @@ func (q *Queries) QueryMCPEnterpriseDirectory(ctx context.Context, requestJson s
 	var column_1 string
 	err := row.Scan(&column_1)
 	return column_1, err
-}
-
-const upsertDanangEnterprise = `-- name: UpsertDanangEnterprise :one
-INSERT INTO business.enterprises AS e (
-    tax_code, name, industry_code, industry_name, industry_group, office_address,
-    source, source_key, source_file, source_sha256, import_snapshot_at, raw_data
-)
-VALUES (
-    nullif($1::text, ''), $2::text,
-    nullif($3::text, ''), nullif($4::text, ''),
-    nullif($5::text, ''), $6::text,
-    'danang_supporting_industries', $7::text,
-    $8::text, $9::text,
-    $10::text::timestamptz, $11::jsonb
-)
-ON CONFLICT (source, source_key) DO UPDATE SET
-    tax_code = EXCLUDED.tax_code,
-    name = EXCLUDED.name,
-    industry_code = EXCLUDED.industry_code,
-    industry_name = EXCLUDED.industry_name,
-    industry_group = EXCLUDED.industry_group,
-    office_address = EXCLUDED.office_address,
-    source_file = EXCLUDED.source_file,
-    source_sha256 = EXCLUDED.source_sha256,
-    import_snapshot_at = EXCLUDED.import_snapshot_at,
-    raw_data = EXCLUDED.raw_data,
-    updated_at = now()
-WHERE e.import_snapshot_at <= EXCLUDED.import_snapshot_at
-RETURNING id
-`
-
-type UpsertDanangEnterpriseParams struct {
-	TaxCode       string
-	Name          string
-	IndustryCode  string
-	IndustryName  string
-	IndustryGroup string
-	OfficeAddress string
-	SourceKey     string
-	SourceFile    string
-	FileHash      string
-	SnapshotAt    string
-	RawData       []byte
-}
-
-func (q *Queries) UpsertDanangEnterprise(ctx context.Context, arg UpsertDanangEnterpriseParams) (int64, error) {
-	row := q.db.QueryRow(ctx, upsertDanangEnterprise,
-		arg.TaxCode,
-		arg.Name,
-		arg.IndustryCode,
-		arg.IndustryName,
-		arg.IndustryGroup,
-		arg.OfficeAddress,
-		arg.SourceKey,
-		arg.SourceFile,
-		arg.FileHash,
-		arg.SnapshotAt,
-		arg.RawData,
-	)
-	var id int64
-	err := row.Scan(&id)
-	return id, err
-}
-
-const upsertDanangEnterpriseOfficeLocation = `-- name: UpsertDanangEnterpriseOfficeLocation :execrows
-INSERT INTO business.enterprise_locations AS l (
-    enterprise_id, location_key, location_type, address, geom,
-    boundary_set_id, admin_area_id, location_source, location_accuracy,
-    verification_status, location_evidence, geocoded_at, import_snapshot_at
-)
-VALUES (
-    $1::bigint, 'office', 'office', $2::text,
-    ST_SetSRID(ST_MakePoint($3::double precision, $4::double precision), 4326),
-    $5::bigint, $6::bigint,
-    $7::text, $8::text,
-    'unverified', $9::jsonb, $10::text::timestamptz,
-    $11::text::timestamptz
-)
-ON CONFLICT (enterprise_id, location_key) DO UPDATE SET
-    address = EXCLUDED.address, geom = EXCLUDED.geom,
-    boundary_set_id = EXCLUDED.boundary_set_id, admin_area_id = EXCLUDED.admin_area_id,
-    location_source = EXCLUDED.location_source, location_accuracy = EXCLUDED.location_accuracy,
-    verification_status = EXCLUDED.verification_status, location_evidence = EXCLUDED.location_evidence,
-    geocoded_at = EXCLUDED.geocoded_at, import_snapshot_at = EXCLUDED.import_snapshot_at,
-    updated_at = now()
-WHERE l.verification_status <> 'verified'
-  AND l.import_snapshot_at <= EXCLUDED.import_snapshot_at
-`
-
-type UpsertDanangEnterpriseOfficeLocationParams struct {
-	EnterpriseID     int64
-	Address          string
-	Longitude        float64
-	Latitude         float64
-	BoundarySetID    int64
-	AdminAreaID      int64
-	LocationSource   string
-	LocationAccuracy string
-	LocationEvidence []byte
-	GeocodedAt       string
-	SnapshotAt       string
-}
-
-func (q *Queries) UpsertDanangEnterpriseOfficeLocation(ctx context.Context, arg UpsertDanangEnterpriseOfficeLocationParams) (int64, error) {
-	result, err := q.db.Exec(ctx, upsertDanangEnterpriseOfficeLocation,
-		arg.EnterpriseID,
-		arg.Address,
-		arg.Longitude,
-		arg.Latitude,
-		arg.BoundarySetID,
-		arg.AdminAreaID,
-		arg.LocationSource,
-		arg.LocationAccuracy,
-		arg.LocationEvidence,
-		arg.GeocodedAt,
-		arg.SnapshotAt,
-	)
-	if err != nil {
-		return 0, err
-	}
-	return result.RowsAffected(), nil
 }

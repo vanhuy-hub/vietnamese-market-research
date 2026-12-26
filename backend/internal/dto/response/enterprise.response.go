@@ -20,6 +20,8 @@ type EnterpriseLocation struct {
 	VerificationStatus string `json:"verification_status"`
 	LocationSource string `json:"location_source"`
 	Source string `json:"source"`
+	Sources []string `json:"sources"`
+	SourceLabels []string `json:"source_labels"`
 	GeocodedAt string `json:"geocoded_at"`
 	ProductionStartYear string `json:"production_start_year"`
 	EmployeesRaw string `json:"employees_raw"`

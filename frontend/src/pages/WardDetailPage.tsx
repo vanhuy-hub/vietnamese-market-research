@@ -7,19 +7,28 @@
  * được biểu diễn rõ để tránh gây hiểu nhầm.
  * Thư viện: React Router và MarketMap.
  */
-import { Link, useLoaderData, useSearchParams } from 'react-router'
+import { Link, useLoaderData } from 'react-router'
 import './ProvinceDetailTabs.css'
 
 import { AdministrativeMap } from '../components/AdministrativeMap'
+import { PlanningMapSection } from '../components/PlanningMapSection'
 import { AreaSpatialSections } from '../components/AreaSpatialSections'
 import { EnterpriseDirectorySection } from '../components/EnterpriseDirectorySection'
 import { WardMarketRankingSection } from '../components/WardMarketRankingSection'
+import { LocalProfileTabs, ProfileEmptySection, useLocalProfileTab } from '../components/LocalProfileTabs'
+import { ProvinceKpiSection } from '../components/ProvinceKpiSection'
+import { MarketTrendSection } from '../components/MarketTrendSection'
+import type { AreaIndicatorOverview, MarketIndicatorSummary } from '../types/market'
 import type { AdminAreaDetail, WardDetail } from '../types/geography'
 import { provincePath } from '../utils/geographyPath'
 import { useTemporalLink } from '../utils/temporalSelection'
 
 interface WardLoaderData {
   ward: WardDetail
+  indicatorOverview: AreaIndicatorOverview | null
+  marketYears: number[]
+  availableIndicators: MarketIndicatorSummary[]
+  marketError: boolean
 }
 
 const numberFormatter = new Intl.NumberFormat('vi-VN', {
@@ -30,16 +39,9 @@ const populationFormatter = new Intl.NumberFormat('vi-VN', {
 })
 
 export function WardDetailPage() {
-  const { ward } = useLoaderData() as WardLoaderData
+  const { ward, indicatorOverview, marketYears, availableIndicators, marketError } = useLoaderData() as WardLoaderData
   const temporalLink = useTemporalLink()
-  const [search] = useSearchParams()
-  const isEnterpriseTab = search.get('tab') === 'doanh-nghiep'
-  const profileTab = (enterprise: boolean) => {
-    const target = new URLSearchParams(search)
-    if (enterprise) target.set('tab', 'doanh-nghiep')
-    else target.delete('tab')
-    return { search: target.toString() }
-  }
+  const activeTab = useLocalProfileTab()
   const mappedWard: AdminAreaDetail | null = ward.geometry
     ? { ...ward, geometry: ward.geometry }
     : null
@@ -85,14 +87,9 @@ export function WardDetailPage() {
         </div>
       </header>
 
-      <nav className="province-profile-tabs" aria-label="Các mục trong hồ sơ xã/phường">
-        <Link to={profileTab(false)} aria-current={!isEnterpriseTab ? 'page' : undefined}>Tổng quan</Link>
-        <Link to={profileTab(true)} aria-current={isEnterpriseTab ? 'page' : undefined}>Doanh nghiệp</Link>
-      </nav>
-
-      {isEnterpriseTab ? (
-        <EnterpriseDirectorySection key={ward.boundary_code + ':' + ward.id} area={ward} accessToken={accessToken} />
-      ) : (
+      <LocalProfileTabs active={activeTab} />
+      <div className="profile-tab-content">
+      {activeTab === 'hanh-chinh' && (
         <>
       <section className="area-stat-grid" aria-label="Tổng quan hành chính">
         <article className="area-stat-card area-stat-card-blue">
@@ -212,24 +209,64 @@ export function WardDetailPage() {
         </aside>
       </section>
 
-      {parentCode && (
-        <WardMarketRankingSection key={`${ward.boundary_code}:${ward.id}`} ward={ward} accessToken={accessToken} />
-      )}
-
-      {mappedWard ? (
-        <AreaSpatialSections
-          key={`${ward.boundary_code}:${ward.id}`}
-          accessToken={accessToken}
-          area={mappedWard}
-        />
-      ) : (
-        <p className="spatial-sections-loading">
-          Chưa thể gắn lớp bản đồ OpenStreetMap với địa phương này vì chưa có dữ liệu hình học
-          trong bộ địa giới đã chọn. Không dùng ranh giới của bộ địa giới khác thay thế.
-        </p>
-      )}
         </>
       )}
+
+      {(activeTab === 'ha-tang' || activeTab === 'tai-nguyen') && (
+        <>
+          {mappedWard ? (
+            <AreaSpatialSections key={`${ward.boundary_code}:${ward.id}:${activeTab}`}
+              accessToken={accessToken} area={mappedWard}
+              group={activeTab === 'ha-tang' ? 'infrastructure' : 'natural_resource'} />
+          ) : (
+            <ProfileEmptySection title="Chưa có ranh giới bản đồ"
+              description="Chưa có dữ liệu hình học trong bộ địa giới đang chọn. Không dùng địa giới khác thay thế." />
+          )}
+          {activeTab === 'tai-nguyen' && (marketError
+            ? <p className="spatial-sections-error">Không tải được chỉ tiêu cấp xã. Hãy thử lại sau.</p>
+            : <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
+                areaName={ward.full_name} areaID={ward.id} groups={['climate','natural-resources']} />)}
+        </>
+      )}
+
+      {activeTab === 'doanh-nghiep' && (
+        <EnterpriseDirectorySection key={ward.boundary_code + ':' + ward.id} area={ward} accessToken={accessToken} />
+      )}
+
+      {activeTab === 'kinh-te' && (marketError
+        ? <ProfileEmptySection title="Không tải được chỉ tiêu" description="Hãy thử lại sau. Không sử dụng số liệu cấp tỉnh thay cho cấp xã." />
+        : <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
+            areaName={ward.full_name} areaID={ward.id} groups={['economy','other']} />
+      )}
+
+      {activeTab === 'so-sanh' && (
+        <>
+          {marketYears.length > 0 && <MarketTrendSection key={ward.id} areaID={ward.id}
+            areaName={ward.full_name} indicators={availableIndicators} years={marketYears} />}
+          {parentCode
+            ? <WardMarketRankingSection key={`${ward.boundary_code}:${ward.id}`} ward={ward} accessToken={accessToken} />
+            : <ProfileEmptySection title="Chưa có dữ liệu so sánh" description="Chưa xác định được địa phương cấp tỉnh." />}
+        </>
+      )}
+
+      {activeTab === 'quy-hoach' && (mappedWard
+        ? <PlanningMapSection key={ward.boundary_code + ':' + ward.id} area={mappedWard} accessToken={accessToken} />
+        : <ProfileEmptySection title="Chưa có ranh giới" description="Chưa có dữ liệu hình học cho địa bàn này." />
+      )}
+
+      {activeTab === 'phap-ly' && (
+        <section className="profile-empty-section">
+          <span className="eyebrow">Pháp lý</span>
+          <h2>Văn bản liên quan địa phương</h2>
+          <p>Danh mục văn bản hiện được cung cấp ở cấp tỉnh/thành phố. Không suy diễn văn bản cấp tỉnh áp dụng cho mọi trường hợp tại xã/phường.</p>
+          {parentCode && <Link className="text-link" to={temporalLink(provincePath(parentCode,parentName) + '?tab=phap-ly')}>Xem văn bản của {parentName} ↗</Link>}
+        </section>
+      )}
+
+      {activeTab === 'tin-tuc' && (
+        <ProfileEmptySection title="Tin tức địa phương" description="Chưa có nguồn tin tức được tích hợp cho xã/phường này." />
+      )}
+      </div>
     </>
   )
 }

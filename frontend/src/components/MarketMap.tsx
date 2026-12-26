@@ -4,7 +4,7 @@
  * Input: token, địa phương, nhóm lớp OSM và catalog/summary có thể dùng lại.
  * Output: bản đồ hạ tầng hoặc tài nguyên với bộ chọn lớp và thẻ chi tiết POI.
  * Logic lõi: camera giới hạn theo địa phương; bbox hiện tại quyết định dữ liệu
- * cần gọi API, debounce 300ms và hủy request cũ khi người dùng kéo/phóng to.
+ * cần gọi API, debounce 120ms và hủy request cũ khi người dùng kéo/phóng to.
  * Thư viện: React, wemap-gl-js, GeoJSON và OSM API nội bộ.
  */
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -12,11 +12,13 @@ import type { FeatureCollection, Geometry, MultiPolygon, Polygon } from 'geojson
 import wemapgl from 'wemap-gl-js'
 import type { GeoJSONSource } from 'wemap-gl-js'
 import 'wemap-gl-js/dist/wemap-gl.css'
+import { MapSearchControl } from './MapSearchControl'
 
 import { getOSMFeature, getOSMSummary, listOSMFeatures, listOSMLayers } from '../api/osmApi'
 import type { AdminAreaDetail, MapBBox } from '../types/geography'
 import type {
   OSMFeatureCollectionResult,
+  OSMMapFeature,
   OSMFeatureDetail,
   OSMFeatureType,
   OSMLayerDefinition,
@@ -24,6 +26,7 @@ import type {
   OSMSummary,
 } from '../types/osm'
 import { OsmLayerControl } from './OsmLayerControl'
+import { OsmViewportDirectory, getOsmFeatureFocus } from './OsmViewportDirectory'
 
 // Keep national feature requests inside the Vietnam map region at low zoom.
 const VIETNAM_QUERY_BOUNDS: MapBBox = [101, 6, 118, 24]
@@ -71,6 +74,8 @@ export function MarketMap({
   const [osmLoading, setOsmLoading] = useState(false)
   const [osmError, setOsmError] = useState<string | null>(null)
   const [osmTruncated, setOsmTruncated] = useState(false)
+  const [viewportFeatures, setViewportFeatures] = useState<OSMMapFeature[]>([])
+  const focusMarkerRef = useRef<InstanceType<typeof wemapgl.Marker> | null>(null)
   const [zoom, setZoom] = useState(4.6)
   const [selectedFeatureID, setSelectedFeatureID] = useState<number | null>(null)
   const [selectedFeature, setSelectedFeature] = useState<OSMFeatureDetail | null>(null)
@@ -93,10 +98,12 @@ export function MarketMap({
       center: [106.4, 16.2],
       zoom: 4.6,
       minZoom: 3.5,
-      maxZoom: 15,
+      maxZoom: 18,
     })
 
     mapRef.current = map
+    const resizeObserver = new ResizeObserver(() => map.resize())
+    resizeObserver.observe(containerRef.current)
     map.addControl(new wemapgl.NavigationControl(), 'top-right')
     map.addControl(new wemapgl.ScaleControl(), 'bottom-right')
 
@@ -166,6 +173,10 @@ export function MarketMap({
           'line-color': [
             'match', ['get', 'feature_type'],
             'major_road', '#ea580c',
+            'local_road', '#64748b',
+            'alley', '#0f766e',
+            'service_road', '#8b5cf6',
+            'path', '#15803d',
             'railway', '#475569',
             'waterway', '#0284c7',
             '#64748b',
@@ -174,7 +185,9 @@ export function MarketMap({
             'interpolate', ['linear'], ['zoom'],
             5, 1,
             10, 3,
-            14, 5,
+            13, ['match', ['get', 'feature_type'], ['local_road', 'alley', 'service_road', 'path'], 1.2, 4.5],
+            15, ['match', ['get', 'feature_type'], ['local_road', 'alley', 'service_road', 'path'], 2, 5],
+            18, ['match', ['get', 'feature_type'], ['local_road', 'alley', 'service_road', 'path'], 4, 5],
           ],
           'line-opacity': 0.84,
         },
@@ -224,7 +237,8 @@ export function MarketMap({
         })[0]
         const featureID = Number(feature?.id)
         if (Number.isSafeInteger(featureID) && featureID > 0) {
-          setSelectedFeature(null)
+          focusMarkerRef.current?.remove()
+          focusMarkerRef.current = null
           setSelectedFeatureID(featureID)
         }
       })
@@ -234,6 +248,9 @@ export function MarketMap({
 
     return () => {
       setMapReady(false)
+      resizeObserver.disconnect()
+      focusMarkerRef.current?.remove()
+      focusMarkerRef.current = null
       map.remove()
       mapRef.current = null
     }
@@ -327,8 +344,8 @@ export function MarketMap({
       ],
       {
         padding: 70,
-        duration: 900,
-        maxZoom: focusedArea.admin_level === 1 ? 9 : 13,
+        duration: 350,
+        maxZoom: focusedArea.admin_level === 1 ? 9 : 16,
       },
     )
   }, [focusedArea, mapReady])
@@ -337,6 +354,7 @@ export function MarketMap({
     const map = mapRef.current
     if (!map || !mapReady || (!focusedArea && nationalBoundaryCode === undefined) || layers.length === 0) return
 
+    setViewportFeatures([])
     if (activeTypeList.length === 0) {
       map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
       setOsmLoading(false)
@@ -347,18 +365,37 @@ export function MarketMap({
 
     let timer: ReturnType<typeof setTimeout> | undefined
     let controller: AbortController | undefined
+    let lastCompletedKey: string | undefined
 
-    const loadViewport = () => {
+    const cancelPending = () => {
       if (timer) clearTimeout(timer)
+      timer = undefined
+      controller?.abort()
+      controller = undefined
+    }
+    // A new camera movement invalidates the old viewport immediately. Keep the
+    // previous geometry visible while moving, but never present it as the new list.
+    const onMoveStart = () => {
+      cancelPending()
+      setOsmLoading(true)
+    }
+    const loadViewport = () => {
+      cancelPending()
+      setZoom(map.getZoom())
+      setOsmLoading(true)
       timer = setTimeout(() => {
-        controller?.abort()
-        const request = new AbortController()
-        controller = request
+        timer = undefined
+        // Initial fitBounds may still be animating; moveend will request the final extent.
+        if (map.isMoving()) return
         const bounds = map.getBounds()
-        if (!bounds) return
+        if (!bounds) {
+          setOsmLoading(false)
+          return
+        }
         const currentZoom = map.getZoom()
         setZoom(currentZoom)
         setOsmError(null)
+        // The bbox is the extent of the actual map canvas, not the area polygon.
         const bbox: MapBBox = [bounds.getWest(), bounds.getSouth(), bounds.getEast(), bounds.getNorth()]
         if (!focusedArea) {
           bbox[0] = Math.max(bbox[0], VIETNAM_QUERY_BOUNDS[0])
@@ -366,19 +403,29 @@ export function MarketMap({
           bbox[2] = Math.min(bbox[2], VIETNAM_QUERY_BOUNDS[2])
           bbox[3] = Math.min(bbox[3], VIETNAM_QUERY_BOUNDS[3])
         }
-        if (bbox[0] >= bbox[2] || bbox[1] >= bbox[3]) {
+        const visibleTypes = activeTypeList.filter(type =>
+          currentZoom >= (layers.find(layer => layer.code === type)?.minimum_zoom ?? Infinity),
+        )
+        if (bbox[0] >= bbox[2] || bbox[1] >= bbox[3] || visibleTypes.length === 0) {
           map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
+          lastCompletedKey = undefined
+          setViewportFeatures([])
           setOsmLoading(false)
           setOsmTruncated(false)
           return
         }
-        setOsmLoading(true)
-
+        const key = JSON.stringify([bbox, Math.floor(currentZoom), visibleTypes])
+        if (key === lastCompletedKey) {
+          setOsmLoading(false)
+          return
+        }
+        const request = new AbortController()
+        controller = request
         listOSMFeatures(
           {
             bbox,
             zoom: currentZoom,
-            types: activeTypeList,
+            types: visibleTypes,
             areaID: focusedArea?.id,
             boundaryCode: focusedArea?.boundary_code ?? nationalBoundaryCode,
             limit: 2000,
@@ -391,11 +438,15 @@ export function MarketMap({
               type: result.type,
               features: result.features,
             })
+            lastCompletedKey = key
+            setViewportFeatures(result.features)
             setOsmTruncated(result.meta.truncated)
           })
           .catch((error: unknown) => {
             if (!request.signal.aborted) {
               map.getSource<GeoJSONSource>(OSM_SOURCE_ID)?.setData(EMPTY_OSM_LAYER)
+              lastCompletedKey = undefined
+              setViewportFeatures([])
               setOsmTruncated(false)
               setOsmError(error instanceof Error ? error.message : 'Không tải được lớp OSM')
             }
@@ -403,27 +454,33 @@ export function MarketMap({
           .finally(() => {
             if (!request.signal.aborted) setOsmLoading(false)
           })
-      }, 300)
+      }, 120)
     }
 
     loadViewport()
+    map.on('movestart', onMoveStart)
     map.on('moveend', loadViewport)
     map.on('zoomend', loadViewport)
+    map.on('resize', loadViewport)
     return () => {
-      if (timer) clearTimeout(timer)
-      controller?.abort()
+      cancelPending()
+      map.off('movestart', onMoveStart)
       map.off('moveend', loadViewport)
       map.off('zoomend', loadViewport)
+      map.off('resize', loadViewport)
     }
-  }, [activeTypeList, focusedArea, layers.length, mapReady, nationalBoundaryCode])
+  }, [activeTypeList, focusedArea, layers, mapReady, nationalBoundaryCode])
 
   useEffect(() => {
     if (selectedFeatureID === null) {
       return
     }
+    setSelectedFeature(null)
     const controller = new AbortController()
     getOSMFeature(selectedFeatureID, controller.signal)
-      .then(setSelectedFeature)
+      .then(feature => {
+        if (!controller.signal.aborted) setSelectedFeature(feature)
+      })
       .catch((error: unknown) => {
         if (!controller.signal.aborted) {
           setOsmError(error instanceof Error ? error.message : 'Không tải được chi tiết OSM')
@@ -453,12 +510,31 @@ export function MarketMap({
   }
 
   const closeFeature = () => {
+    focusMarkerRef.current?.remove()
+    focusMarkerRef.current = null
     setSelectedFeatureID(null)
     setSelectedFeature(null)
   }
 
+  const focusViewportFeature = (feature: OSMMapFeature) => {
+    const map = mapRef.current
+    const center = getOsmFeatureFocus(feature)
+    if (!map || !center) return
+    focusMarkerRef.current?.remove()
+    focusMarkerRef.current = new wemapgl.Marker().setLngLat(center).addTo(map)
+    setSelectedFeatureID(feature.id)
+    containerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+    map.flyTo({ center, zoom: Math.min(18, Math.max(15, map.getZoom())), duration: 600 })
+  }
+
+  const searchBoundaryCode = focusedArea?.boundary_code ?? nationalBoundaryCode
+
   return (
-    <div className="osm-map-shell">
+    <div className="map-search-contained">
+      {searchBoundaryCode && <div className="map-search-contained-header">
+        <MapSearchControl map={mapReady ? mapRef.current : null} areaID={focusedArea?.id ?? 0} boundaryCode={searchBoundaryCode} />
+      </div>}
+      <div className="osm-map-shell">
       <div
         ref={containerRef}
         className="market-map"
@@ -490,6 +566,11 @@ export function MarketMap({
           <span>{layers.find((layer) => layer.code === selectedFeature.feature_type)?.name ?? selectedFeature.feature_type}</span>
           <strong>{selectedFeature.name || 'Chưa có tên'}</strong>
           {selectedFeature.subtype && <small>Phân loại: {selectedFeature.subtype}</small>}
+          {selectedFeature.tags.surface && <small>Mặt đường: {selectedFeature.tags.surface}</small>}
+          {selectedFeature.tags.width && <small>Chiều rộng (theo OSM): {selectedFeature.tags.width}</small>}
+          {selectedFeature.tags.lanes && <small>Số làn: {selectedFeature.tags.lanes}</small>}
+          {selectedFeature.tags.oneway === 'yes' && <small>Đường một chiều</small>}
+          {selectedFeature.tags.access && <small>Quyền tiếp cận: {selectedFeature.tags.access}</small>}
           {selectedFeature.tags.operator && <small>Đơn vị: {selectedFeature.tags.operator}</small>}
           {(selectedFeature.tags.resource || selectedFeature.tags.mineral) && (
             <small>Tài nguyên: {selectedFeature.tags.resource || selectedFeature.tags.mineral}</small>
@@ -517,6 +598,18 @@ export function MarketMap({
             <a href={selectedFeature.osm_url} target="_blank" rel="noreferrer">Xem trên OpenStreetMap ↗</a>
           )}
         </article>
+      )}
+      </div>
+      {focusedArea && (
+        <OsmViewportDirectory
+          features={viewportFeatures}
+          layers={layers}
+          activeTypes={activeTypes}
+          loading={osmLoading}
+          truncated={osmTruncated}
+          error={osmError}
+          onSelect={focusViewportFeature}
+        />
       )}
     </div>
   )

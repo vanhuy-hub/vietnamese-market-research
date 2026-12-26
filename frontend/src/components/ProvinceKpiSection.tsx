@@ -17,6 +17,7 @@ import type {
   MarketHighlightsResult,
 } from '../types/market'
 import { groupMarketIndicators } from '../utils/marketIndicatorGroups'
+import type { MarketIndicatorGroupKey } from '../utils/marketIndicatorGroups'
 import { IndicatorIcon } from './IndicatorIcon'
 
 interface ProvinceKpiSectionProps {
@@ -24,6 +25,7 @@ interface ProvinceKpiSectionProps {
   years: number[]
   areaName: string
   areaID: number
+  groups?: readonly MarketIndicatorGroupKey[]
 }
 
 const valueFormatter = new Intl.NumberFormat('vi-VN', {
@@ -204,12 +206,13 @@ export function ProvinceKpiSection({
   years,
   areaName,
   areaID,
+  groups,
 }: ProvinceKpiSectionProps) {
   const [searchParams, setSearchParams] = useSearchParams()
   const navigation = useNavigation()
   const isRefreshing = navigation.state !== 'idle'
   const yearOptions = [...years].reverse()
-  const highlightRequestKey = overview
+  const highlightRequestKey = overview?.area.admin_level === 1
     ? `${areaID}:${overview.year}`
     : ''
   const [highlightState, setHighlightState] = useState<{
@@ -234,12 +237,12 @@ export function ProvinceKpiSection({
     [highlightResult],
   )
   const groupedIndicators = useMemo(
-    () => groupMarketIndicators(overview?.indicators ?? []),
-    [overview],
+    () => groupMarketIndicators(overview?.indicators ?? []).filter(group => !groups || groups.includes(group.key)),
+    [overview, groups],
   )
 
   useEffect(() => {
-    if (!overview) return
+    if (!overview || !highlightRequestKey) return
 
     const controller = new AbortController()
 
@@ -306,7 +309,7 @@ export function ProvinceKpiSection({
 
         <div className="market-kpi-controls">
           <span className="market-kpi-count">
-            {overview.indicators.length} chỉ tiêu
+            {groupedIndicators.reduce((sum, group) => sum + group.indicatorCount, 0)} chỉ tiêu
           </span>
           <label>
             <span>Năm thống kê</span>
@@ -325,11 +328,11 @@ export function ProvinceKpiSection({
         </div>
       </div>
 
-      {overview.indicators.length === 0 ? (
+      {groupedIndicators.length === 0 ? (
         <div className="market-kpi-empty">
           <span aria-hidden="true">◇</span>
           <div>
-            <h3>Chưa có số liệu cho năm {overview.year}</h3>
+            <h3>Chưa có số liệu thuộc nhóm này năm {overview.year}</h3>
             <p>Hãy chọn một năm khác hoặc quay lại sau khi dữ liệu được cập nhật.</p>
           </div>
         </div>

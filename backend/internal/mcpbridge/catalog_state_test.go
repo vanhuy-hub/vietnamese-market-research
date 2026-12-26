@@ -23,7 +23,7 @@ func TestIndependentMCPCatalogScoping(t *testing.T) {
 			t.Errorf("%q: got %s, want %s", tc.q, got, tc.want)
 		}
 		scope := toolsForDomain(got)
-		if len(scope) > 15 || !scope["resolve_admin_area"] || scope["execute_sql"] {
+		if len(scope) > 22 || !scope["resolve_admin_area"] || scope["execute_sql"] {
 			t.Errorf("%s: wrong bounded tools: %v", got, scope)
 		}
 		if got == "market" && scope["search_legal_evidence"] {

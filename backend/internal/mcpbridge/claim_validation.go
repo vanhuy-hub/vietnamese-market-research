@@ -56,6 +56,10 @@ func validateClaim(text string, ids []string, available map[string]assistant.Evi
 		if e.Observation!=nil { metrics=append(metrics,e) }
 	}
 	q := foldText(text)
+	// Planning snapshot evidence is not a parcel/permit/legal eligibility determination.
+	hasPlanning := false
+	for _, row := range facts { if row.Kind == "planning" { hasPlanning = true; break } }
+	if hasPlanning && hasWords(q,"duoc phep xay dung","du dieu kien cap phep","duoc cap phep","du an du dieu kien","khong vuong quy hoach","khong co quy hoach","duoc chuyen muc dich","chac chan duoc dau tu","quy hoach dang co hieu luc") && !hasWords(q,"khong xac nhan","chua xac nhan","chua the ket luan","khong ket luan","khong du can cu","khong chung minh","khong khang dinh") { return false }
 	hasSourceOnly, hasVerifiedLegal := false, false
 	for _, row := range facts {
 		if row.Legal==nil { continue }
