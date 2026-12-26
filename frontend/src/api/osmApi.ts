@@ -51,7 +51,7 @@ export function listOSMFeatures(
 ): Promise<OSMFeatureCollectionResult> {
   const url = new URL(`${API_BASE_URL}/api/v1/osm/features`)
   url.searchParams.set('bbox', input.bbox.join(','))
-  url.searchParams.set('zoom', String(Math.max(3, Math.min(18, Math.round(input.zoom)))))
+  url.searchParams.set('zoom', String(Math.max(3, Math.min(18, Math.floor(input.zoom)))))
   url.searchParams.set('types', input.types.join(','))
   url.searchParams.set('limit', String(input.limit ?? 2000))
   if (input.areaID) url.searchParams.set('area_id', String(input.areaID))

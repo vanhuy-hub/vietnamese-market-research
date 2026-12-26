@@ -177,9 +177,9 @@ func (repository *OSMRepository) GetSummaryByArea(
 			FeatureCount: row.FeatureCount,
 			SourceSnapshot: row.SourceSnapshot,
 		}
-		if row.FeatureType == string(domains.OSMMajorRoad) ||
-			row.FeatureType == string(domains.OSMRailway) ||
-			row.FeatureType == string(domains.OSMWaterway) {
+		switch domains.OSMFeatureType(row.FeatureType) {
+		case domains.OSMMajorRoad, domains.OSMRailway, domains.OSMWaterway,
+			domains.OSMLocalRoad, domains.OSMAlley, domains.OSMServiceRoad, domains.OSMPath:
 			length := row.LengthKm
 			item.LengthKM = &length
 		}

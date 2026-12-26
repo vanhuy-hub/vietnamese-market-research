@@ -17,3 +17,88 @@
 .province-profile-tabs a:hover { background: #e2f0e9; }
 .province-profile-tabs a[aria-current="page"] { background: #174f3c; color: white; }
 .province-profile-tabs a:focus-visible { outline: 2px solid #287652; outline-offset: 2px; }
+
+/* Điều hướng và bảng đơn vị hành chính, dùng màu nhận diện hiện có. */
+.province-profile-tabs {
+  margin: 24px 0 28px;
+  padding: 8px;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  scrollbar-width: thin;
+  gap: 6px;
+  background: #fff;
+  box-shadow: 0 3px 15px rgb(23 79 60 / 7%);
+}
+.province-profile-tabs a { white-space: nowrap; display: inline-flex; gap: 8px; align-items: center; flex: 0 0 auto; padding: 12px 15px; font-size: .9rem; }
+.profile-tab-icon { font-size: 1.1em; line-height: 1; }
+.profile-tab-content { min-width: 0; }
+.profile-empty-section {
+  padding: 32px; border: 1px solid #dce8e3; border-radius: 14px;
+  color: #274a39; background: #fff;
+}
+.profile-empty-section h2 { margin: 8px 0 12px; }
+.profile-empty-section p { color: #617167; line-height: 1.6; }
+.ward-table-section { margin-top: 32px; min-width: 0; }
+.ward-table-toolbar {
+  margin-top: 24px; padding: 16px; border: 1px solid #d9e7de;
+  border-radius: 12px; background: linear-gradient(115deg,#eef8f2,#f8fbf5);
+  display: grid; grid-template-columns: minmax(200px,1fr) minmax(130px,190px) minmax(100px,150px) auto;
+  gap: 12px; align-items: end;
+}
+.ward-table-toolbar label { display: flex; gap: 7px; flex-direction: column; color: #345d46; font-size: .85rem; font-weight: 650; min-width: 0; }
+.ward-table-toolbar input,.ward-table-toolbar select { min-width: 0; width: 100%; height: 42px; padding: 0 12px; border: 1px solid #becfc4; border-radius: 8px; font: inherit; background: white; color: #183d24; box-sizing: border-box; }
+.ward-table-reset,.ward-table-pagination button { border: 1px solid #c8dbcf; border-radius: 8px; padding: 10px 13px; background: white; color: #21573b; font-weight: 650; cursor: pointer; white-space: nowrap; }
+.ward-table-reset:hover,.ward-table-pagination button:not(:disabled):hover { background: #e6f3ea; }
+.ward-table-source { color: #607269; font-size: .82rem; margin: 13px 0; }
+.ward-table-scroll { overflow-x: auto; border: 1px solid #dde8df; border-radius: 10px; }
+.ward-table { width: 100%; min-width: 840px; border-collapse: collapse; font-size: .91rem; color: #294339; }
+.ward-table th { padding: 13px 12px; text-align: left; white-space: nowrap; background: #eaf2ed; font-weight: 750; }
+.ward-table th button { border: none; background: transparent; color: inherit; font: inherit; cursor: pointer; padding: 0; text-align: left; }
+.ward-table th button span { color: #56806a; margin-left: 4px; }
+.ward-table td { padding: 17px 12px; border-top: 1px solid #edf1ed; vertical-align: middle; }
+.ward-table tbody tr:nth-child(even) { background: #f9fcfa; }
+.ward-table tbody tr:hover { background: #eff7f1; }
+.ward-row-number { color: #829088; }
+.ward-table-name { font-size: 1.04rem; font-weight: 740; text-decoration: none; color: #21573b; }
+.ward-table-name:hover,.ward-table-detail:hover { text-decoration: underline; }
+.ward-table-name.ward-type-ward { color: #b45309; }
+.ward-table-name.ward-type-commune { color: #15803d; }
+.ward-table-meta { display: block; margin-top: 5px; color: #718078; }
+.ward-table-badge { display: inline-flex; border-radius: 99px; padding: 4px 10px; background: #eee; color: #46534b; font-size: .82rem; white-space: nowrap; }
+.ward-table-badge.ward-type-ward { background: #fff1dc; color: #a84b0b; }
+.ward-table-badge.ward-type-commune { background: #e0f7e8; color: #147639; }
+.ward-table-code { font-weight: 650; white-space: nowrap; }
+.ward-table-number { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ward-table-detail { color: #17633e; font-weight: 650; text-decoration: none; white-space: nowrap; }
+.ward-table-pagination { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 17px; color: #617167; font-size: .85rem; flex-wrap: wrap; }
+.ward-table-pagination div { display: flex; gap: 10px; align-items: center; }
+.ward-table-pagination button:disabled { opacity: .42; cursor: default; }
+@media(max-width: 900px) {
+  .ward-table-toolbar { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .ward-table-search { grid-column: 1 / -1; }
+  .ward-table-reset { grid-column: 1 / -1; justify-self: start; }
+}
+@media(max-width: 520px) {
+  .ward-table-section { padding: 14px; }
+  .province-profile-tabs a { padding: 10px 12px; }
+  .ward-table-toolbar { padding: 12px; }
+}
+
+.province-merger-label {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  width: fit-content;
+  max-width: 100%;
+  margin: 14px 0 6px;
+  padding: 9px 12px;
+  border: 1px solid #b9dbcb;
+  border-radius: 10px;
+  background: #edf8f2;
+  color: #164e37;
+  font-size: .9rem;
+}
+.province-merger-caption { font-size: .78rem; font-weight: 650; color: #39745d; }
+.province-merger-label strong { font-weight: 750; overflow-wrap: anywhere; }
+.province-merger-label a { font-size: .72rem; color: #287655; text-decoration: underline; }

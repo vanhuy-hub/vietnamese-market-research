@@ -188,7 +188,19 @@ async function wardLoader({ params, request }: LoaderFunctionArgs) {
     return redirect(canonicalPath + requestURL.search)
   }
 
-  return { ward }
+  const requestedYear = Number(requestURL.searchParams.get('year'))
+  try {
+    const [availableYears, availableIndicators] = await Promise.all([
+      getAvailableMarketYears(ward.id, request.signal),
+      listAvailableMarketIndicators(ward.id, '', request.signal),
+    ])
+    const year = availableYears.years.includes(requestedYear) ? requestedYear : availableYears.years.at(-1)
+    const indicatorOverview = year === undefined ? null : await getAreaIndicators(ward.id, year, request.signal)
+    return { ward, indicatorOverview, marketYears: availableYears.years, availableIndicators: availableIndicators.indicators, marketError: false }
+  } catch (error) {
+    if (request.signal.aborted) throw error
+    return { ward, indicatorOverview: null, marketYears: [], availableIndicators: [], marketError: true }
+  }
 }
 
 export const router = createBrowserRouter([
@@ -237,6 +249,17 @@ export const router = createBrowserRouter([
       {
         path: 'dia-phuong/:provinceKey/:wardKey',
         loader: wardLoader,
+        shouldRevalidate: ({ currentUrl, nextUrl, formMethod, defaultShouldRevalidate }) => {
+          if (!formMethod && currentUrl.pathname === nextUrl.pathname && currentUrl.search !== nextUrl.search) {
+            const prev = new URLSearchParams(currentUrl.search)
+            const next = new URLSearchParams(nextUrl.search)
+            const tabChanged = prev.get('tab') !== next.get('tab')
+            prev.delete('tab')
+            next.delete('tab')
+            if (tabChanged && prev.toString() === next.toString()) return false
+          }
+          return defaultShouldRevalidate
+        },
         ErrorBoundary: RouteErrorPage,
         lazy: async () => {
           const { WardDetailPage } = await import('../pages/WardDetailPage')

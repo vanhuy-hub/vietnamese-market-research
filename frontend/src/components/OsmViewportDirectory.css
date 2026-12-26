@@ -1,0 +1,36 @@
+/* Match the enterprise map dimensions without shrinking the viewport when the directory grows. */
+.spatial-theme-map-panel { height: auto; width: 100%; min-width: 0; }
+.spatial-theme-map-panel > .map-search-contained { height: auto; }
+.spatial-theme-map-panel .map-search-contained > .osm-map-shell { flex: none; height: clamp(620px, 76vh, 820px); }
+.spatial-theme-section { min-width: 0; padding: 20px; }
+.osm-viewport-directory { display: grid; gap: 16px; padding: 20px; background: #fff; color: #24483c; border-top: 1px solid #dce8e3; min-width: 0; }
+.osm-directory-heading { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; flex-wrap: wrap; }
+.osm-directory-heading h3 { margin: 0; color: #183f32; font-size: 1.15rem; }
+.osm-directory-heading p { color: #567167; font-size: .86rem; margin: 5px 0 0; line-height: 1.5; }
+.osm-directory-heading > strong { white-space: nowrap; color: #145f49; font-size: .88rem; background: #e9f5ef; border-radius: 10px; padding: 8px 11px; }
+.osm-directory-controls { display: flex; flex-wrap: wrap; gap: 12px; }
+.osm-directory-controls label { display: grid; gap: 5px; flex: 1 1 230px; min-width: 0; color: #315f4e; font-size: .84rem; font-weight: 650; }
+.osm-directory-controls select, .osm-directory-controls input { width: 100%; min-width: 0; border: 1px solid #c9dcd4; border-radius: 9px; padding: 10px; color: #213e34; background: #fff; font: inherit; }
+.osm-directory-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 12px; }
+.osm-directory-place { display: grid; text-align: left; gap: 9px; border: 1px solid #dce8e3; border-radius: 11px; padding: 14px; color: #25483b; background: #fff; min-width: 0; overflow-wrap: anywhere; font: inherit; cursor: pointer; }
+.osm-directory-place:hover { border-color: #17896c; background: #f4faf7; }
+.osm-directory-place:focus-visible { outline: 3px solid #167a5c; outline-offset: 2px; }
+.osm-directory-place > strong { font-size: .98rem; color: #153e31; line-height: 1.4; }
+.osm-directory-place > small { font-size: .79rem; color: #526b62; line-height: 1.4; }
+.osm-directory-type { display: flex; gap: 7px; align-items: center; color: #526b62; font-size: .76rem; }
+.osm-directory-type i { width: 11px; height: 11px; flex: none; border-radius: 50%; }
+.osm-directory-action { color: #197451; font-size: .8rem; font-weight: 750; }
+.osm-directory-pagination { display: flex; justify-content: center; align-items: center; flex-wrap: wrap; gap: 9px; font-size: .81rem; }
+.osm-directory-pagination button { padding: 7px 12px; border: 1px solid #bfd7cc; border-radius: 7px; background: #f4faf7; color: #285646; cursor: pointer; }
+.osm-directory-pagination button:disabled { opacity: .45; cursor: default; }
+.osm-directory-empty, .osm-directory-notice { margin: 0; border-radius: 9px; padding: 13px; font-size: .85rem; background: #f3f8f5; color: #567167; }
+.osm-directory-notice { background: #fff8e8; color: #795013; }
+.osm-directory-source { color: #5d7268; font-size: .77rem; line-height: 1.5; }
+@media (min-width: 1450px) { .osm-directory-grid { grid-template-columns: repeat(3,minmax(0,1fr)); } }
+@media (max-width: 800px) { .spatial-theme-map-panel .map-search-contained > .osm-map-shell { height: 620px; } }
+@media (max-width: 620px) {
+  .spatial-theme-section { padding: 12px; }
+  .spatial-theme-map-panel .map-search-contained > .osm-map-shell { height: 570px; }
+  .osm-directory-grid { grid-template-columns: 1fr; }
+  .osm-viewport-directory { padding: 12px; gap: 12px; }
+}

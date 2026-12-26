@@ -25,7 +25,7 @@ type constraintCoverage struct {
 // tools communicate the gap, not an assertion about the requested locality.
 func registerConstraintCoverage(server *mcp.Server) {
 	for _, tool := range []struct{ name, category, gap string }{
-		{"get_planning_constraints", "planning", "Chưa có lớp quy hoạch chính thức có thể đối chiếu đến khu đất. Bản đồ OSM không xác nhận quy hoạch."},
+		{"get_planning_constraints", "planning", "Tra điểm cụ thể tại Đà Nẵng bằng get_planning_at_point; chưa có công cụ xác nhận điều kiện pháp lý hoặc ranh thửa trên toàn quốc."},
 		{"get_environmental_constraints", "environment", "Chưa có lớp vùng hạn chế môi trường chính thức cho khu đất. Không suy ra dự án được miễn nghĩa vụ môi trường."},
 		{"get_land_policy", "land_policy", "Chưa có hồ sơ chính sách gắn với thửa đất đã xác minh. Tra văn bản để đọc quy định hoặc kiểm tra căn cứ áp dụng bằng công cụ pháp luật."},
 		{"search_land_prices", "land_prices", "Chưa có bảng giá đất chính thức theo tuyến đường, vị trí và thời kỳ trong kho truy vấn."},

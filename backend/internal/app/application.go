@@ -5,18 +5,20 @@ import (
 	"app/internal/logger"
 	"app/internal/mcpbridge"
 	"app/internal/mcpserver"
-	"app/internal/services"
 	"app/internal/middlewares"
 	"app/internal/modules"
 	platformcache "app/internal/platform/cache"
 	"app/internal/platform/database"
 	platformemail "app/internal/platform/email"
 	"app/internal/routes"
+	"app/internal/repositories"
+	"app/internal/services"
 	"context"
 	"errors"
 	"fmt"
 	"net/http"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -34,7 +36,7 @@ type Application struct {
 	logger       zerolog.Logger
 
 	backgroundTasks []func(context.Context)
-	closeMCP func() error
+	closeMCP        func() error
 }
 
 func NewApplication(
@@ -225,41 +227,70 @@ func NewApplication(
 		databasePool.Close()
 		return nil, fmt.Errorf("create assistant module: %w", err)
 	}
+	// One MapSearchService shares provider throttling and token secret between the map and MCP.
+	mapSearchPlaceDailyLimit, _ := strconv.Atoi(strings.TrimSpace(os.Getenv("VIETMAP_MAP_SEARCH_PLACE_DAILY_LIMIT")))
+	mapSearchService := services.NewMapSearchService(
+		repositories.NewSQLCMapSearchRepository(databasePool),
+		strings.TrimSpace(os.Getenv("VIETMAP_API_KEY")), mapSearchPlaceDailyLimit,
+	)
 	var answerer services.ConversationAnswerer = assistantModule.Service()
 	var closeMCP func() error
 	if strings.EqualFold(strings.TrimSpace(os.Getenv("ASSISTANT_CHAT_ENGINE")), "mcp") {
 		key := strings.TrimSpace(os.Getenv("GOOGLE_API_KEY"))
-		if key == "" { key = strings.TrimSpace(os.Getenv("GEMINI_API_KEY")) }
+		if key == "" {
+			key = strings.TrimSpace(os.Getenv("GEMINI_API_KEY"))
+		}
 		model := strings.TrimSpace(os.Getenv("MCP_ASK_MODEL"))
-		if model == "" { model = strings.TrimSpace(os.Getenv("ASSISTANT_ANSWER_MODEL")) }
-		if key=="" || model=="" {
+		if model == "" {
+			model = strings.TrimSpace(os.Getenv("ASSISTANT_ANSWER_MODEL"))
+		}
+		if key == "" || model == "" {
 			_ = redisClient.Close()
 			databasePool.Close()
 			return nil, errors.New("MCP chat cần GOOGLE_API_KEY và model sinh câu trả lời")
 		}
-		dsn:=strings.TrimSpace(os.Getenv("MCP_DATABASE_URL"))
-		if dsn=="" { dsn=cfg.DatabaseURL }
-		readPool, initErr:=mcpserver.OpenReadPool(startupContext,dsn)
-		if initErr!=nil {
+		dsn := strings.TrimSpace(os.Getenv("MCP_DATABASE_URL"))
+		if dsn == "" {
+			dsn = cfg.DatabaseURL
+		}
+		readPool, initErr := mcpserver.OpenReadPool(startupContext, dsn)
+		if initErr != nil {
 			_ = redisClient.Close()
 			databasePool.Close()
-			return nil,initErr
+			return nil, initErr
 		}
-		server, initErr := mcpserver.NewServer(readPool, key)
+		server, initErr := mcpserver.NewServer(readPool, key, mapSearchService)
 		if initErr != nil {
 			_ = redisClient.Close()
 			databasePool.Close()
 			readPool.Close()
 			return nil, fmt.Errorf("create MCP tool server: %w", initErr)
 		}
-		mcpReadAssistant, initErr:=modules.NewAssistantModule(readPool,key,model)
-		if initErr!=nil {
+		mcpReadAssistant, initErr := modules.NewAssistantModule(readPool, key, model)
+		if initErr != nil {
 			readPool.Close()
 			_ = redisClient.Close()
 			databasePool.Close()
-			return nil, fmt.Errorf("create MCP advisory read service: %w",initErr)
+			return nil, fmt.Errorf("create MCP advisory read service: %w", initErr)
 		}
 		mcpserver.RegisterAdvisory(server, mcpReadAssistant.Service())
+		var closeDataset = func() {}
+
+		datasetDSN := strings.TrimSpace(os.Getenv("MCP_DATASET_DATABASE_URL"))
+		if datasetDSN != "" {
+			datasetPool, datasetErr := mcpserver.OpenDatasetPool(
+				startupContext, datasetDSN,
+			)
+			if datasetErr != nil {
+				readPool.Close()
+				_ = redisClient.Close()
+				databasePool.Close()
+				return nil, fmt.Errorf("create dataset pool: %w", datasetErr)
+			}
+
+			mcpserver.RegisterDatasetTools(server, datasetPool)
+			closeDataset = datasetPool.Close
+		}
 		bridge, cleanup, initErr := mcpbridge.New(startupContext, server, key, model)
 		if initErr != nil {
 			_ = redisClient.Close()
@@ -268,7 +299,8 @@ func NewApplication(
 			return nil, fmt.Errorf("connect MCP chat: %w", initErr)
 		}
 		answerer, closeMCP = bridge, func() error {
-			err:=cleanup()
+			err := cleanup()
+			closeDataset()
 			readPool.Close()
 			return err
 		}
@@ -285,6 +317,8 @@ func NewApplication(
 		marketModule,
 		osmModule,
 		modules.NewEnterpriseModule(databasePool),
+		modules.NewPlanningModule(databasePool),
+		modules.NewMapSearchModuleWithService(mapSearchService),
 		modules.NewLegalReaderModule(databasePool),
 		chatModule,
 		modules.NewGuestAssistantModule(assistantModule.Service(), answerer, cfg.Auth.SessionFingerprintSecret),

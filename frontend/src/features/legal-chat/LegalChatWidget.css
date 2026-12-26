@@ -393,7 +393,7 @@
 }
 .legal-chat__footer {
   display: flex;
-  justify-content: center;
+  justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
   gap: 4px 10px;

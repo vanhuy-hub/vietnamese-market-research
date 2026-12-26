@@ -33,6 +33,13 @@ WITH rules AS (
         sqlc.arg(max_latitude)::double precision,
         4326
     ) AS geom
+), local_bounds AS (
+    SELECT CASE WHEN sqlc.arg(area_id)::bigint = 0 THEN bounds.geom
+                ELSE ST_Intersection(bounds.geom, area.geom) END AS geom
+    FROM bounds
+    LEFT JOIN gis.admin_areas area
+      ON area.id = sqlc.arg(area_id)::bigint
+     AND area.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
 ), spatial_features AS MATERIALIZED (
     SELECT
         feature.id,
@@ -53,6 +60,7 @@ WITH rules AS (
 ), filtered_features AS MATERIALIZED (
     SELECT feature.*
     FROM spatial_features AS feature
+    CROSS JOIN local_bounds
     WHERE (
         sqlc.arg(area_id)::bigint = 0
         OR EXISTS (
@@ -62,6 +70,10 @@ WITH rules AS (
               AND membership.boundary_set_id = sqlc.arg(boundary_set_id)::bigint
               AND membership.admin_area_id = sqlc.arg(area_id)::bigint
         )
+    )
+    AND (
+        feature.feature_type NOT IN ('local_road', 'alley', 'service_road', 'path')
+        OR ST_Intersects(feature.geom, local_bounds.geom)
     )
     ORDER BY feature.feature_type, feature.id
     LIMIT sqlc.arg(result_limit)::integer
@@ -75,6 +87,8 @@ WITH rules AS (
         COALESCE(feature.name, '')::text AS name,
         feature.source_snapshot,
         CASE
+            WHEN feature.feature_type IN ('local_road', 'alley', 'service_road', 'path')
+                THEN ST_CollectionExtract(ST_Intersection(feature.geom, local_bounds.geom), 2)
             WHEN feature.feature_type IN (
                 'railway_station', 'hospital', 'university'
             ) AND ST_Dimension(feature.geom) > 0
@@ -88,6 +102,7 @@ WITH rules AS (
         END AS response_geom
     FROM filtered_features AS feature
     CROSS JOIN bounds
+    CROSS JOIN local_bounds
 )
 SELECT
     id,

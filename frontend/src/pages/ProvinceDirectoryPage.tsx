@@ -17,6 +17,7 @@ import type {
   ProvinceSummary,
 } from '../types/geography'
 import { slugifyVietnamese } from '../utils/geographyPath'
+import { pinDaNangFirst } from '../utils/provinceDisplayOrder'
 
 interface DirectoryLoaderData {
   summary: GeographySummary
@@ -29,15 +30,15 @@ export function ProvinceDirectoryPage() {
   const normalizedQuery = slugifyVietnamese(query)
 
   const filteredProvinces = useMemo(() => {
-    if (!normalizedQuery) {
-      return provinces
-    }
+    const matches = normalizedQuery
+      ? provinces.filter((province) =>
+          slugifyVietnamese(
+            `${province.full_name} ${province.name} ${province.code}`,
+          ).includes(normalizedQuery),
+        )
+      : provinces
 
-    return provinces.filter((province) =>
-      slugifyVietnamese(
-        `${province.full_name} ${province.name} ${province.code}`,
-      ).includes(normalizedQuery),
-    )
+    return pinDaNangFirst(matches)
   }, [normalizedQuery, provinces])
 
   return (

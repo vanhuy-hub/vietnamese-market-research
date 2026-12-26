@@ -16,3 +16,10 @@ dist/
 build/
 *.egg-info/
 
+
+# Provider-specific geocoding cache/staging (license may restrict redistribution)
+data/danang-enterprises-vietmap-staging/
+
+data/danang-enterprises-staging/
+
+data/*

@@ -1,7 +1,7 @@
 """Tra tọa độ doanh nghiệp công nghiệp hỗ trợ Đà Nẵng.
 
 Input: Excel OOXML (dù có đuôi .xls).
-Output: enterprises_geocoded.json, manifest.json và cache truy vấn.
+Output: JSON và manifest trong backend/data/danang-enterprises-nominatim-staging; cache truy vấn giữ tại crawl/data/danang-enterprises-staging/cache.
 Luồng: tách lô/số nhà, đường, KCN, truy vấn theo tên + địa chỉ → địa chỉ → đường → KCN, loại trùng.
 gọi Nominatim tuần tự, lưu ứng viên, xuất dữ liệu để đối chiếu.
 Thư viện: standard library và openpyxl (đọc Excel).
@@ -28,12 +28,17 @@ from urllib.request import Request, urlopen
 
 from openpyxl import load_workbook
 
-DATA = Path(__file__).resolve().parents[2] / "backend" / "data"
-DEFAULT_INPUT = DATA / "enterpries" / "danh_sach_doanh_nghiep_cong_nghiep_ho_tro_tren_dia.xls"
-DEFAULT_OUT = DATA / "danang-enterprises-staging"
+ROOT = Path(__file__).resolve().parents[2]
+DATA = ROOT / "crawl" / "data"
+BACKEND_DATA = ROOT / "backend" / "data"
+DEFAULT_INPUT = DATA / "enterpries" / "doanh_nghiep_nong_nghiep_dich_vu-2026.xlsx"
+DEFAULT_OUT = BACKEND_DATA / "danang-enterprises-nominatim-staging"
+# Đường dẫn cache cũ độc lập với output mới: không mất checkpoint/quota.
+CACHE_DIR = DATA / "danang-enterprises-staging" / "cache"
+LEGACY_OUT = BACKEND_DATA / "danang-enterprises-staging"
 PUBLIC_URL = "https://nominatim.openstreetmap.org/search"
 POLICY = "https://operations.osmfoundation.org/policies/nominatim/"
-PUBLIC_BUDGET = 150
+PUBLIC_BUDGET = 1000
 PUBLIC_INTERVAL = 16.0  # below four requests per minute
 HEADERS = {
     0: "Phan loai",
@@ -298,10 +303,25 @@ def load_cache(path):
     return cache
 
 
+def replace_json_file(temp, path):
+    """Thay file atomically, retry nếu Windows tạm khóa nguồn hoặc đích."""
+    delays = (0.25, 0.5, 1.0, 2.0, 4.0, 8.0)
+    for attempt in range(len(delays) + 1):
+        try:
+            temp.replace(path)
+            return
+        except PermissionError:
+            if attempt == len(delays):
+                # Không xóa hoặc ghi trực tiếp lên file đích khi replace lỗi.
+                raise
+            time.sleep(delays[attempt])
+
+
 def write_json(path, value):
+    """Ghi đầy đủ file tạm, sau đó commit; không gọi lại API khi retry."""
     temp = path.with_name(path.name + ".tmp")
     temp.write_text(json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False), encoding="utf-8")
-    temp.replace(path)
+    replace_json_file(temp, path)
 
 
 def retry_after_seconds(value):
@@ -436,10 +456,26 @@ def main():
     if public and len(queries) > PUBLIC_BUDGET:
         parser.error("Dataset exceeds this small one-time public pilot; use a self-hosted endpoint")
 
+    out = args.out.resolve()
+    if out in {(DATA / "danang-enterprises-vietmap-staging").resolve(),
+               (BACKEND_DATA / "danang-enterprises-vietmap-staging").resolve()}:
+        parser.error("Không ghi đè staging của VIETMAP.")
+    if out == LEGACY_OUT.resolve():
+        # Legacy backend staging lưu workbook công nghiệp hỗ trợ trước đó.
+        # Chỉ cho dùng lại khi người dùng truyền đúng nguồn cũ, không ghi đè bộ 149 hồ sơ.
+        legacy_manifest = out / "manifest.json"
+        if not legacy_manifest.is_file():
+            parser.error("Thư mục legacy cần manifest xác nhận nguồn; chọn --out riêng.")
+        try:
+            existing = json.loads(legacy_manifest.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            parser.error("Không đọc được manifest legacy; chọn --out riêng.")
+        if existing.get("source_file") != args.input.name:
+            parser.error("Nguồn legacy khác workbook hiện tại; chọn --out riêng.")
     args.out.mkdir(parents=True, exist_ok=True)
     # Use one cache and one lock across all runs on this project/machine.
     # Never run simultaneous workers or create fresh caches to circumvent limits.
-    cache_dir = DEFAULT_OUT / "cache"
+    cache_dir = CACHE_DIR
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_path = cache_dir / (hashlib.sha256(endpoint.encode()).hexdigest()[:16] + ".json")
     lock_path = cache_path.with_suffix(".lock")

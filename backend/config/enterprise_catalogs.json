@@ -1,0 +1,54 @@
+{
+  "catalogs": [
+    {
+      "alias": "supporting",
+      "source": "danang_supporting_industries",
+      "label": "Doanh nghiệp công nghiệp hỗ trợ Đà Nẵng",
+      "description": "Danh mục hồ sơ doanh nghiệp công nghiệp hỗ trợ; không đại diện toàn bộ doanh nghiệp.",
+      "allowed_manifest_filenames": [
+        "danh_sach_doanh_nghiep_cong_nghiep_ho_tro_tren_dia.xls"
+      ],
+      "default_input_dir": "data/danang-enterprises-staging"
+    },
+    {
+      "alias": "industrial",
+      "source": "danang_industrial_enterprises",
+      "label": "Doanh nghiệp công nghiệp Đà Nẵng",
+      "description": "Danh mục hồ sơ doanh nghiệp công nghiệp; tọa độ geocode chỉ là ứng viên chưa xác minh.",
+      "allowed_manifest_filenames": [
+        "doanh_nghiep_cong_nghiep.xlsx"
+      ],
+      "default_input_dir": "data/danang-enterprises-vietmap-staging"
+    },
+    {
+      "alias": "agri_services",
+      "source": "danang_agri_services_enterprises",
+      "label": "Doanh nghiệp nông nghiệp và dịch vụ Đà Nẵng",
+      "description": "Danh mục hồ sơ doanh nghiệp nông nghiệp và dịch vụ; tọa độ geocode chưa xác minh, không đại diện toàn bộ doanh nghiệp.",
+      "allowed_manifest_filenames": [
+        "doanh_nghiep_nong_nghiep_dich_vu-2026.xlsx"
+      ],
+      "default_input_dir": "data/danang-enterprises-agri-services-staging"
+    },
+    {
+      "alias": "agriculture",
+      "source": "danang_agriculture_enterprises",
+      "label": "Doanh nghiệp nông, lâm nghiệp và thủy sản Đà Nẵng",
+      "description": "Phân nhóm từ cùng danh mục nông nghiệp, dịch vụ và thương mại; tọa độ geocode chưa xác minh, không đại diện toàn bộ doanh nghiệp.",
+      "allowed_manifest_filenames": [
+        "doanh_nghiep_nong_nghiep_dich_vu-2026.xlsx"
+      ],
+      "default_input_dir": "data/danang-enterprises-agriculture-staging"
+    },
+    {
+      "alias": "services",
+      "source": "danang_services_enterprises",
+      "label": "Doanh nghiệp dịch vụ và thương mại Đà Nẵng",
+      "description": "Phân nhóm từ cùng danh mục nông nghiệp, dịch vụ và thương mại; tọa độ geocode chưa xác minh, không đại diện toàn bộ doanh nghiệp.",
+      "allowed_manifest_filenames": [
+        "doanh_nghiep_nong_nghiep_dich_vu-2026.xlsx"
+      ],
+      "default_input_dir": "data/danang-enterprises-services-staging"
+    }
+  ]
+}

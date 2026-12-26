@@ -12,6 +12,7 @@ import type { FeatureCollection, MultiPolygon, Polygon } from 'geojson'
 import wemapgl from 'wemap-gl-js'
 import type { GeoJSONSource } from 'wemap-gl-js'
 import 'wemap-gl-js/dist/wemap-gl.css'
+import { MapSearchControl } from './MapSearchControl'
 
 import type {
   AdminAreaDetail,
@@ -68,10 +69,12 @@ export function AdministrativeMap({
       center: focusedArea.center,
       zoom: focusedArea.admin_level === 1 ? 7 : 11,
       minZoom: 3.5,
-      maxZoom: 16,
+      maxZoom: 18,
     })
 
     mapRef.current = map
+    const resizeObserver = new ResizeObserver(() => map.resize())
+    resizeObserver.observe(containerRef.current)
     map.addControl(new wemapgl.NavigationControl(), 'top-right')
     map.addControl(new wemapgl.ScaleControl(), 'bottom-right')
 
@@ -176,6 +179,7 @@ export function AdministrativeMap({
 
     return () => {
       setMapReady(false)
+      resizeObserver.disconnect()
       map.remove()
       mapRef.current = null
     }
@@ -231,7 +235,11 @@ export function AdministrativeMap({
   const isWardDetail = focusedArea.admin_level === 3
 
   return (
-    <div className="administrative-map-shell">
+    <div className="map-search-contained">
+      <div className="map-search-contained-header">
+        <MapSearchControl map={mapReady ? mapRef.current : null} areaID={focusedArea.id} boundaryCode={focusedArea.boundary_code} />
+      </div>
+      <div className="administrative-map-shell">
       <div
         ref={containerRef}
         className="market-map"
@@ -268,6 +276,7 @@ export function AdministrativeMap({
           <span><i className="is-special-zone" />Đặc khu</span>
         </div>
       )}
+      </div>
     </div>
   )
 }

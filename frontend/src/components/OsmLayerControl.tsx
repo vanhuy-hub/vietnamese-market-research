@@ -25,10 +25,12 @@ const GROUPS: Array<{ code: OSMLayerGroup; name: string }> = [
 ]
 
 function formatMetric(layer: OSMLayerDefinition, item?: OSMSummaryItem): string {
-  if (!item) return '0'
-  const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 1 })
+  if (!item || item.feature_count <= 0) return 'Chưa ghi nhận'
+  const number = new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 2 })
   if (layer.measurement === 'length_km') {
-    return `${number.format(item.length_km ?? 0)} km`
+    return item.length_km == null
+      ? `${number.format(item.feature_count)} đoạn OSM`
+      : `${number.format(item.length_km)} km`
   }
   if (layer.measurement === 'area_km2') {
     return `${number.format(item.area_km2 ?? 0)} km²`
@@ -81,7 +83,7 @@ export function OsmLayerControl({
             </div>
             <div className="osm-layer-options">
               {groupLayers.map((layer) => {
-                const unavailable = Math.round(zoom) < layer.minimum_zoom
+                const unavailable = zoom < layer.minimum_zoom
                 return (
                   <label key={layer.code} className={unavailable ? 'is-unavailable' : ''}>
                     <input

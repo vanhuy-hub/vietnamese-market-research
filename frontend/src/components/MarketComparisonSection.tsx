@@ -14,6 +14,8 @@ import type {
 } from '../types/market'
 import { preferredMarketIndicatorCode } from '../utils/marketIndicatorSelection'
 import { MarketChoroplethMap } from './MarketChoroplethMap'
+import { MapSearchControl } from './MapSearchControl'
+import type wemapgl from 'wemap-gl-js'
 
 const RANKING_PAGE_SIZE = 10
 const CHOROPLETH_COLORS = ['#e8f5e9', '#b8dfc2', '#72bd8a', '#2f8f58', '#145c37']
@@ -58,6 +60,7 @@ export function MarketComparisonSection({
   const [order, setOrder] = useState<'asc' | 'desc'>('desc')
   const [offset, setOffset] = useState(0)
   const [selectedAreaID, setSelectedAreaID] = useState<number | null>(focusedAreaID)
+  const [readyMap, setReadyMap] = useState<InstanceType<typeof wemapgl.Map> | null>(null)
   const [mapResult, setMapResult] = useState<MarketMapLayerResult | null>(null)
   const [rankingResult, setRankingResult] = useState<MarketRankingResult | null>(null)
 
@@ -269,6 +272,7 @@ export function MarketComparisonSection({
         </div>
       )}
 
+      {accessToken && !mapError && <MapSearchControl map={readyMap} areaID={0} boundaryCode={boundaryCode} />}
       <div className="market-comparison-workspace">
         <div className={`market-choropleth-panel ${mapLoading ? 'is-loading' : ''}`}>
           {mapError && <div className="market-comparison-error" role="alert">{mapError}</div>}
@@ -283,6 +287,7 @@ export function MarketComparisonSection({
               result={mapResult}
               selectedAreaID={selectedAreaID}
               onSelectArea={setSelectedAreaID}
+              onMapReady={setReadyMap}
             />
           )}
 

@@ -134,7 +134,12 @@ function sourceLink(value?: string) {
 
 function SourceContent({ source }: { source: AssistantEvidence }) {
   const { legal, area, observation, osm, catalog_text, display_value } = source
-  if (catalog_text) return <>{display_value && <strong>{display_value}</strong>}<p>{catalog_text}</p></>
+  if (catalog_text) {
+    const url = sourceLink(source.source_url)
+    return <>{display_value && <strong>{display_value}</strong>}<p>{catalog_text}</p>
+      {url && <div className="legal-chat__source-links"><a href={url} target="_blank" rel="noopener noreferrer">Mở nguồn tra cứu ↗</a></div>}
+    </>
+  }
   if (osm) {
     const url = sourceLink(osm.feature_url)
     return (
@@ -382,7 +387,7 @@ export function AnswerContent({ answer, onChoice, evidenceJump }: {
   )
 }
 
-export function LegalChatWidget({ initialOpen = false, onSignIn }: { initialOpen?: boolean; onSignIn?: () => void } = {}) {
+export function LegalChatWidget({ initialOpen = false }: { initialOpen?: boolean; onSignIn?: () => void } = {}) {
   const panelId = useId()
   const titleId = useId()
   const inputId = useId()
@@ -601,21 +606,19 @@ export function LegalChatWidget({ initialOpen = false, onSignIn }: { initialOpen
                 </button>
               )}
             </div>
-            <div className="legal-chat__footer">
-              {clearing ? (
-                <div className="legal-chat__clear" role="group" aria-label="Xác nhận xóa lịch sử">
-                  <span>Xóa cuộc chat trên thiết bị này?</span>
-                  <button type="button" onClick={clearHistory}>Xóa</button>
-                  <button type="button" onClick={() => setClearing(false)}>Hủy</button>
-                </div>
-              ) : (
-                <>
-                  <p className="legal-chat__caption">Lịch sử khách lưu trên thiết bị này</p>
-                  {onSignIn && <button type="button" className="legal-chat__clear-link" disabled={busy} onClick={onSignIn}>Đăng nhập (tùy chọn)</button>}
-                  {turns.length > 0 && <button type="button" className="legal-chat__clear-link" onClick={() => setClearing(true)}>Xóa lịch sử</button>}
-                </>
-              )}
-            </div>
+            {(clearing || turns.length > 0) && (
+              <div className="legal-chat__footer">
+                {clearing ? (
+                  <div className="legal-chat__clear" role="group" aria-label="Xác nhận xóa lịch sử">
+                    <span>Xóa cuộc chat trên thiết bị này?</span>
+                    <button type="button" onClick={clearHistory}>Xóa</button>
+                    <button type="button" onClick={() => setClearing(false)}>Hủy</button>
+                  </div>
+                ) : (
+                  <button type="button" className="legal-chat__clear-link" onClick={() => setClearing(true)}>Xóa lịch sử</button>
+                )}
+              </div>
+            )}
           </form>
         </section>
       )}

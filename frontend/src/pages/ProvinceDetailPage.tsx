@@ -7,10 +7,11 @@
  * hạ tầng và tài nguyên dùng viewport riêng với bản đồ hành chính đầu trang.
  * Thư viện: React Router, WeMap và các component thị trường nội bộ.
  */
-import { Link, useLoaderData, useNavigate, useSearchParams } from 'react-router'
+import { Link, useLoaderData, useNavigate } from 'react-router'
 import './ProvinceDetailTabs.css'
 
 import { AdministrativeMap } from '../components/AdministrativeMap'
+import { PlanningMapSection } from '../components/PlanningMapSection'
 import { MarketComparisonSection } from '../components/MarketComparisonSection'
 import { MarketScreeningSection } from '../components/MarketScreeningSection'
 import { MarketTrendSection } from '../components/MarketTrendSection'
@@ -18,6 +19,7 @@ import { ProvinceKpiSection } from '../components/ProvinceKpiSection'
 import { AreaSpatialSections } from '../components/AreaSpatialSections'
 import { EnterpriseDirectorySection } from '../components/EnterpriseDirectorySection'
 import { WardList } from '../components/WardList'
+import { LocalProfileTabs, ProfileEmptySection, useLocalProfileTab } from '../components/LocalProfileTabs'
 import { ProvinceLegalDocuments } from '../features/legal-documents/ProvinceLegalDocuments'
 import {
   fallbackProvinceVisual,
@@ -33,6 +35,7 @@ import type {
   MarketIndicatorSummary,
 } from '../types/market'
 import { wardPath } from '../utils/geographyPath'
+import { provinceMergerSources, PROVINCE_MERGER_SOURCE } from '../data/provinceMergerLabels'
 import { useTemporalLink } from '../utils/temporalSelection'
 
 interface ProvinceLoaderData {
@@ -51,15 +54,7 @@ const numberFormatter = new Intl.NumberFormat('vi-VN', {
 export function ProvinceDetailPage() {
   const navigate = useNavigate()
   const temporalLink = useTemporalLink()
-  const [search] = useSearchParams()
-  const isLegalTab = search.get('tab') === 'phap-ly'
-  const isEnterpriseTab = search.get('tab') === 'doanh-nghiep'
-  const profileTab = (tab?: 'phap-ly' | 'doanh-nghiep') => {
-    const target = new URLSearchParams(search)
-    if (tab) target.set('tab', tab)
-    else target.delete('tab')
-    return { search: target.toString() }
-  }
+  const activeTab = useLocalProfileTab()
   const {
     province,
     wards,
@@ -75,8 +70,15 @@ export function ProvinceDetailPage() {
       ? 'Thành phố trực thuộc trung ương'
       : 'Tỉnh'
   const visual = provinceVisual(province.name)
+  const mergerSources = provinceMergerSources(province.boundary_code, province.code)
   const hasAdminCounts = province.total_children > 0
   const townshipCount = province.township_count ?? 0
+  const populationIndicators = indicatorOverview?.indicators.filter(item =>
+    item.code === 'population' && (!item.dimensions || Object.keys(item.dimensions).length === 0)) ?? []
+  const population = populationIndicators.length === 1 ? populationIndicators[0] : null
+  const populationValue = population?.unit.trim().toLocaleLowerCase('vi-VN') === 'người'
+    ? new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 0 }).format(population.value)
+    : population ? numberFormatter.format(population.value) : ''
   const totalChildren = hasAdminCounts
     ? numberFormatter.format(province.total_children)
     : 'Chưa có dữ liệu'
@@ -98,6 +100,13 @@ export function ProvinceDetailPage() {
           <p>
             {provinceType} · {hasAdminCounts ? totalChildren + ' đơn vị hành chính cấp xã' : 'Chưa có danh mục cấp xã'}
           </p>
+          {mergerSources.length > 1 && (
+            <div className="province-merger-label">
+              <span className="province-merger-caption">Sáp nhập từ</span>
+              <strong>{mergerSources.join(' + ')}</strong>
+              <a href={PROVINCE_MERGER_SOURCE} target="_blank" rel="noreferrer" title="Nghị quyết 202/2025/QH15">NQ 202/2025/QH15 ↗</a>
+            </div>
+          )}
           <div className="area-hero-facts" aria-label="Thông tin nhanh">
             <div>
               <span>Mã địa phương</span>
@@ -135,26 +144,10 @@ export function ProvinceDetailPage() {
         </div>
       </header>
 
-      <nav className="province-profile-tabs" aria-label="Các mục trong hồ sơ địa phương">
-        <Link to={profileTab()} aria-current={!isLegalTab && !isEnterpriseTab ? 'page' : undefined}>Tổng quan</Link>
-        <Link to={profileTab('phap-ly')} aria-current={isLegalTab ? 'page' : undefined}>Pháp lý</Link>
-        <Link to={profileTab('doanh-nghiep')} aria-current={isEnterpriseTab ? 'page' : undefined}>Doanh nghiệp</Link>
-      </nav>
+      <LocalProfileTabs active={activeTab} />
 
-      {isEnterpriseTab ? (
-        <EnterpriseDirectorySection
-          key={province.boundary_code + ':' + province.id}
-          area={province}
-          accessToken={accessToken}
-          wards={wardBoundaries}
-        />
-      ) : isLegalTab ? (
-        <ProvinceLegalDocuments
-          key={province.boundary_code + ':' + province.code}
-          boundaryCode={province.boundary_code}
-          provinceCode={province.code}
-        />
-      ) : (
+      <div className="profile-tab-content">
+      {activeTab === 'hanh-chinh' && (
         <>
           <section className="area-workspace area-workspace-primary">
             <section className="map-section" aria-labelledby="province-map-title">
@@ -202,6 +195,10 @@ export function ProvinceDetailPage() {
                       ? 'Chưa có dữ liệu'
                       : `${numberFormatter.format(province.area_km2)} km²`}
                   </dd>
+                </div>
+                <div>
+                  <dt>Dân số{population ? ` (${population.year})` : ''}</dt>
+                  <dd>{population ? `${populationValue} ${population.unit}` : 'Chưa có dữ liệu'}</dd>
                 </div>
                 <div>
                   <dt>Xã</dt>
@@ -277,27 +274,46 @@ export function ProvinceDetailPage() {
             </article>
           </section>
 
-          <AreaSpatialSections
-            key={`${province.boundary_code}:${province.id}`}
-            accessToken={accessToken}
-            area={province}
-          />
+          <WardList key={province.boundary_code + ':' + province.code} province={province} wards={wards} />
 
           <ProvinceKpiSection
             overview={indicatorOverview}
             years={marketYears}
             areaName={province.full_name}
             areaID={province.id}
+            groups={['population']}
           />
+        </>
+      )}
 
-          <MarketTrendSection
-            key={province.id}
-            areaID={province.id}
-            areaName={province.full_name}
-            indicators={availableIndicators}
-            years={marketYears}
-          />
+      {activeTab === 'ha-tang' && (
+        <AreaSpatialSections key={`${province.boundary_code}:${province.id}:ha-tang`}
+          accessToken={accessToken} area={province} group="infrastructure" />
+      )}
 
+      {activeTab === 'tai-nguyen' && (
+        <>
+          <AreaSpatialSections key={`${province.boundary_code}:${province.id}:tai-nguyen`}
+            accessToken={accessToken} area={province} group="natural_resource" />
+          <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
+            areaName={province.full_name} areaID={province.id} groups={['climate', 'natural-resources']} />
+        </>
+      )}
+
+      {activeTab === 'doanh-nghiep' && (
+        <EnterpriseDirectorySection key={province.boundary_code + ':' + province.id}
+          area={province} accessToken={accessToken} wards={wardBoundaries} />
+      )}
+
+      {activeTab === 'kinh-te' && (
+        <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
+          areaName={province.full_name} areaID={province.id} groups={['economy', 'other']} />
+      )}
+
+      {activeTab === 'so-sanh' && (
+        <>
+          <MarketTrendSection key={province.id} areaID={province.id}
+            areaName={province.full_name} indicators={availableIndicators} years={marketYears} />
           <MarketComparisonSection
             key={`comparison-${province.id}`}
             accessToken={accessToken}
@@ -315,9 +331,23 @@ export function ProvinceDetailPage() {
             years={marketYears}
           />
 
-          <WardList province={province} wards={wards} />
         </>
       )}
+
+      {activeTab === 'quy-hoach' && (
+        <PlanningMapSection key={province.boundary_code + ':' + province.id} area={province} accessToken={accessToken} />
+      )}
+
+      {activeTab === 'phap-ly' && (
+        <ProvinceLegalDocuments key={province.boundary_code + ':' + province.code}
+          boundaryCode={province.boundary_code} provinceCode={province.code} />
+      )}
+
+      {activeTab === 'tin-tuc' && (
+        <ProfileEmptySection title="Tin tức địa phương"
+          description="Chưa có nguồn tin tức được tích hợp cho địa phương này." />
+      )}
+      </div>
     </div>
   )
 }

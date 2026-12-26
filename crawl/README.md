@@ -290,3 +290,19 @@ Một hàng kết quả có dạng:
 }
 ```
 
+
+## Dữ liệu tọa độ doanh nghiệp Đà Nẵng
+
+- Excel gốc: `crawl/data/enterpries/doanh_nghiep_cong_nghiep.xlsx`.
+- Nominatim: JSON và manifest mặc định ở `backend/data/danang-enterprises-nominatim-staging/`.
+- VIETMAP: JSON, manifest và QA mặc định ở `backend/data/danang-enterprises-vietmap-staging/`.
+- Checkpoint giữ nguyên: `crawl/data/danang-enterprises-staging/cache/` (Nominatim) và
+  `crawl/data/danang-enterprises-vietmap-staging/cache/vietmap-v4.json` (VIETMAP).
+  Không cần reset/move cache khi thay đổi nơi xuất kết quả.
+- `backend/data/danang-enterprises-staging/` là dữ liệu công nghiệp hỗ trợ cũ,
+  không dùng làm output cho workbook công nghiệp mới.
+- `--out` đổi thư mục xuất kết quả, không đổi cache; không sao chép cache vào
+  backend hoặc commit vào Git.
+
+Kết quả chỉ chứa ứng viên tọa độ. Kiểm tra QA, nguồn, quyền lưu dữ liệu và
+đối chiếu địa bàn trước khi import DB; không coi ứng viên là vị trí đã xác minh.

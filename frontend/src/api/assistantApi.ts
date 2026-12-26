@@ -39,6 +39,7 @@ export type AssistantEvidence = {
   area?: AreaEvidence
   observation?: IndicatorEvidence
   catalog_text?: string
+  source_url?: string
   display_value?: string
   osm?: { feature_type: string; label: string; feature_count: number; length_km?: number; area_km2?: number; source_snapshot?: string; feature_url?: string; feature_id?: number; is_feature?: boolean }
 }

@@ -111,7 +111,8 @@ type BusinessEnterprise struct {
 	EstablishedDate   pgtype.Date
 	RegisteredAddress *string
 	// Office address from source, not proof of the registered legal address.
-	OfficeAddress    string
+	OfficeAddress string
+	// Initial canonical source; use business.enterprise_sources for all dataset membership.
 	Source           string
 	SourceKey        string
 	SourceUpdatedAt  pgtype.Timestamptz
@@ -121,6 +122,12 @@ type BusinessEnterprise struct {
 	RawData          []byte
 	CreatedAt        pgtype.Timestamptz
 	UpdatedAt        pgtype.Timestamptz
+}
+
+type BusinessEnterpriseCatalog struct {
+	Source      string
+	Label       string
+	Description string
 }
 
 type BusinessEnterpriseLocation struct {
@@ -142,6 +149,25 @@ type BusinessEnterpriseLocation struct {
 	ImportSnapshotAt   pgtype.Timestamptz
 	CreatedAt          pgtype.Timestamptz
 	UpdatedAt          pgtype.Timestamptz
+}
+
+// Reported source membership and source-specific attributes; one current snapshot per enterprise per dataset.
+type BusinessEnterpriseSource struct {
+	EnterpriseID     int64
+	Source           string
+	SourceKey        string
+	SourceFile       string
+	SourceSha256     string
+	ImportSnapshotAt pgtype.Timestamptz
+	RawData          []byte
+	Name             string
+	TaxCode          *string
+	IndustryCode     *string
+	IndustryName     *string
+	IndustryGroup    *string
+	OfficeAddress    string
+	CreatedAt        pgtype.Timestamptz
+	UpdatedAt        pgtype.Timestamptz
 }
 
 type CatalogDataset struct {
@@ -583,6 +609,147 @@ type GuestSession struct {
 	RevokedAt         pgtype.Timestamptz
 	ConvertedUserID   pgtype.UUID
 	CreatedAt         pgtype.Timestamptz
+}
+
+type McpPublicEnterpriseCatalog struct {
+	Source string
+	Label  string
+}
+
+type McpPublicEnterpriseDirectory struct {
+	IndustryCode  *string
+	IndustryName  *string
+	IndustryGroup bool
+	WardCode      string
+	WardName      string
+}
+
+type McpPublicEnterpriseMembership struct {
+	EnterpriseID  int64
+	Source        string
+	IsPrimary     bool
+	SnapshotAt    pgtype.Timestamptz
+	IndustryCode  *string
+	IndustryName  *string
+	IndustryGroup bool
+	WardCode      string
+	WardName      string
+	WardType      string
+	IsReference   bool
+}
+
+type McpPublicEnterpriseWard struct {
+	WardID        int64
+	BoundarySetID int64
+	WardCode      string
+	WardName      string
+	WardType      string
+}
+
+type McpPublicPlanningCoverage struct {
+	AreaID          int64
+	AreaCode        string
+	AreaName        string
+	AdminLevel      int16
+	LayerID         int16
+	RunID           int64
+	CapturedAt      pgtype.Timestamptz
+	SourceUrl       string
+	AreaKm2         float64
+	FeatureCount    int64
+	CoverageAreaKm2 float64
+	CoveragePct     float64
+	LineLengthKm    float64
+	LandTypes       interface{}
+	Status          interface{}
+	Note            interface{}
+	ComputedAt      pgtype.Timestamptz
+	Payload         []byte
+}
+
+type McpPublicPlanningLayer struct {
+	LayerID    int16
+	Kind       string
+	RunID      int64
+	CapturedAt pgtype.Timestamptz
+	SourceUrl  string
+	LayerName  interface{}
+}
+
+type McpPublicPlanningProject struct {
+	AreaID         int64
+	AreaCode       string
+	AreaName       string
+	AdminLevel     int16
+	LayerID        int16
+	RunID          int64
+	CapturedAt     pgtype.Timestamptz
+	SourceUrl      string
+	FeatureID      int64
+	ObjectID       int64
+	ProjectName    interface{}
+	DecisionNumber interface{}
+	RawYear        interface{}
+}
+
+type McpPublicWardIndicator struct {
+	WardCode          string
+	WardName          string
+	Population        interface{}
+	PopulationDensity interface{}
+	AreaKm2           float64
+	SnapshotLabel     interface{}
+}
+
+type PlanningCoverageSummary struct {
+	AreaID        int64
+	RunID         int64
+	AreaUpdatedAt pgtype.Timestamptz
+	Payload       []byte
+	ComputedAt    pgtype.Timestamptz
+}
+
+type PlanningCurrentDanangArea struct {
+	AreaID        int64
+	AreaCode      string
+	AreaName      string
+	AdminLevel    int16
+	AreaUpdatedAt pgtype.Timestamptz
+	Geom          interface{}
+}
+
+type PlanningFeature struct {
+	ID             int64
+	RunID          int64
+	ObjectID       int64
+	Properties     []byte
+	RawGeometry    []byte
+	Geom           interface{}
+	GeometryStatus string
+	GeometryIssue  *string
+	SourceFile     string
+}
+
+type PlanningFeatureAdminArea struct {
+	FeatureID     int64
+	BoundarySetID int64
+	AdminAreaID   int64
+}
+
+type PlanningImportRun struct {
+	ID             int64
+	LayerID        int16
+	ManifestSha256 string
+	SourceUrl      string
+	CapturedAt     pgtype.Timestamptz
+	ExpectedCount  int64
+	Metadata       []byte
+	ImportedAt     pgtype.Timestamptz
+}
+
+type PlanningLayer struct {
+	ID   int16
+	Kind string
 }
 
 // Vector embedding theo từng model cho các legal chunk.

@@ -3,6 +3,10 @@ import type { Feature, FeatureCollection, Geometry } from 'geojson'
 
 export type OSMFeatureType =
   | 'major_road'
+  | 'local_road'
+  | 'alley'
+  | 'service_road'
+  | 'path'
   | 'railway'
   | 'railway_station'
   | 'airport'

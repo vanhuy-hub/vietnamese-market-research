@@ -15,6 +15,10 @@ type OSMFeatureType string
 
 const (
 	OSMMajorRoad       OSMFeatureType = "major_road"
+	OSMLocalRoad       OSMFeatureType = "local_road"
+	OSMAlley           OSMFeatureType = "alley"
+	OSMServiceRoad     OSMFeatureType = "service_road"
+	OSMPath            OSMFeatureType = "path"
 	OSMRailway         OSMFeatureType = "railway"
 	OSMRailwayStation  OSMFeatureType = "railway_station"
 	OSMAirport         OSMFeatureType = "airport"

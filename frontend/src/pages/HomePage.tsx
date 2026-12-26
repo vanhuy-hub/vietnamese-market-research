@@ -21,6 +21,7 @@ import type {
   ProvinceSummary,
 } from '../types/geography'
 import type { MarketIndicatorSummary } from '../types/market'
+import { pinDaNangFirst } from '../utils/provinceDisplayOrder'
 import { useTemporalLink } from '../utils/temporalSelection'
 
 interface HomeLoaderData {
@@ -40,7 +41,7 @@ export function HomePage() {
     availableIndicators,
     boundaryCode,
   } = useLoaderData() as HomeLoaderData
-  const featuredProvinces = provinces.slice(0, 6)
+  const featuredProvinces = pinDaNangFirst(provinces).slice(0, 6)
   const accessToken = import.meta.env.WEMAP_ACCESS_TOKEN ?? ''
   const totalChildAreas =
     summary.commune_count + summary.ward_count + summary.special_zone_count
