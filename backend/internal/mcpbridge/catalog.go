@@ -43,7 +43,7 @@ func chooseDomain(question, previous string) string {
 	q := foldText(question)
 	switch {
 	case hasWords(q,"gioi thieu","tong quan","so luoc","thong tin tong quan") &&
-		!hasWords(q,"web","website","chatbot","he thong","chuc nang","so sanh","dau tu","quy hoach","luat","doanh nghiep","chi tieu","dan so","dien tich","co so ha tang","tai nguyen","kinh te"):
+		!hasWords(q,"web","website","chatbot","he thong","chuc nang","so sanh","dau tu","quy hoach","luat","doanh nghiep","chi tieu","dan so","dien tich","co so ha tang","tai nguyen","kinh te","thu nhap"):
 		return "overview"
 	case hasWords(q,"luat","dieu khoan","khoan luat","nghi dinh","nghi quyet","van ban","hieu luc","phap ly","trach nhiem doanh nghiep","trach nghiem doanh nghiep"):
 		return "legal"
@@ -58,6 +58,8 @@ func chooseDomain(question, previous string) string {
 		return "advisory"
 	case hasWords(q,"osm","openstreetmap","benh vien","truong hoc","song ho","san bay","cang bien","cao toc","ban kinh","khu cong nghiep","co so ha tang","ha tang"):
 		return "osm"
+	case hasWords(q,"thu nhap"):
+		return "market"
 	case hasWords(q,"tiep giap","dia gioi","sap nhap","sat nhap","ma tinh","ma xa","liet ke tinh","danh sach phuong","danh sach xa","ranh gioi"):
 		return "geography"
 	case hasWords(q,"dan so","mat do","chi tieu","xep hang","kim ngach","grdp","fdi","van chuyen","bao nhieu doanh nghiep","ty le","chuoi nam","hang hoa"):

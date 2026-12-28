@@ -19,6 +19,7 @@ import { ProvinceKpiSection } from '../components/ProvinceKpiSection'
 import { AreaSpatialSections } from '../components/AreaSpatialSections'
 import { EnterpriseDirectorySection } from '../components/EnterpriseDirectorySection'
 import { WardList } from '../components/WardList'
+import { ProvinceWardPopulationMap } from '../components/ProvinceWardPopulationMap'
 import { LocalProfileTabs, ProfileEmptySection, useLocalProfileTab } from '../components/LocalProfileTabs'
 import { ProvinceLegalDocuments } from '../features/legal-documents/ProvinceLegalDocuments'
 import {
@@ -283,6 +284,13 @@ export function ProvinceDetailPage() {
             areaID={province.id}
             groups={['population']}
           />
+          <ProvinceWardPopulationMap
+            key={province.boundary_code + ':' + province.id}
+            province={province}
+            wards={wards}
+            boundaries={wardBoundaries}
+            accessToken={accessToken}
+          />
         </>
       )}
 
@@ -306,8 +314,16 @@ export function ProvinceDetailPage() {
       )}
 
       {activeTab === 'kinh-te' && (
-        <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
-          areaName={province.full_name} areaID={province.id} groups={['economy', 'other']} />
+        <>
+          <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
+            areaName={province.full_name} areaID={province.id} groups={['economy', 'other']} />
+          {province.code === '48' && province.boundary_code === 'vn_admin_2025_34' && (
+            <ProvinceWardPopulationMap
+              key={province.boundary_code + ':' + province.id + ':income'}
+              province={province} wards={wards} boundaries={wardBoundaries}
+              accessToken={accessToken} mode="income" />
+          )}
+        </>
       )}
 
       {activeTab === 'so-sanh' && (

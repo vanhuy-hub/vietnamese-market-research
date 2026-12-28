@@ -127,7 +127,7 @@ func (t Toolset) MCPLocalityOverview(ctx context.Context, in MCPLocalityOverview
 	}()
 	go func(){
 		defer wg.Done()
-		economic,economicErr=t.profileIndicators(ctx,area,[]profileGroup{{overviewEconomy,[]string{"grdp_growth_index","grdp_per_capita","active_enterprises","annual_fdi_registered_capital","retail_and_service_revenue","freight_volume"}}},0)
+		economic,economicErr=t.profileIndicators(ctx,area,[]profileGroup{{overviewEconomy,[]string{"income_per_capita_annual","grdp_growth_index","grdp_per_capita","active_enterprises","annual_fdi_registered_capital","retail_and_service_revenue","freight_volume"}}},0)
 	}()
 	wg.Wait()
 

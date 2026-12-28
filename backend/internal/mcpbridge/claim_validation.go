@@ -130,7 +130,11 @@ func validateClaim(text string, ids []string, available map[string]assistant.Evi
 		for _, row:=range candidates { if int(row.Observation.Year)==year { found=true } }
 		if !found { return false }
 	}
-	for _, unit:=range []string{"nguoi tren km","nguoi km","trieu tan","trieu usd","ty dong","ha","km","tan","nguoi","doanh nghiep"} {
+	// Annual resident income is not a monthly salary or GRDP indicator.
+	incomeOnly:=len(candidates)>0
+	for _, row:=range candidates { if row.Observation.IndicatorCode!="income_per_capita_annual" { incomeOnly=false;break } }
+	if incomeOnly && hasWords(q,"thu nhap thang","thu nhap binh quan thang","luong thang","dong nguoi thang","moi thang","grdp") { return false }
+	for _, unit:=range []string{"trieu dong nguoi nam","trieu dong","nguoi tren km","nguoi km","trieu tan","trieu usd","ty dong","ha","km","tan","nguoi","doanh nghiep"} {
 		if !hasWords(q,unit) { continue }
 		// Treat labels such as 'doanh nghiệp đang hoạt động' as labels, not units,
 		// unless immediately preceded by a numeric literal.

@@ -102,8 +102,12 @@ function KpiCard({
   indicator: AreaIndicatorItem
   highlight?: MarketHighlight
 }) {
-  const domainLabel = domainLabels[indicator.domain] ?? indicator.domain
-  const sourceName = indicator.source.name.trim() || 'Nguồn đang cập nhật'
+  const isIncome = indicator.code === 'income_per_capita_annual'
+  const domainLabel = isIncome ? 'Thu nhập dân cư' : domainLabels[indicator.domain] ?? indicator.domain
+  const officialIncome = isIncome && indicator.year === 2026 && indicator.source.table === 'ward_income_6019_2026'
+  const sourceName = officialIncome
+    ? 'UBND thành phố Đà Nẵng · QĐ 6019/QĐ-UBND ngày 23/12/2026'
+    : indicator.source.name.trim() || 'Nguồn đang cập nhật'
   const highlightDirection = highlight?.relative_position.direction
   const cardClassName = [
     'market-kpi-card',
@@ -143,6 +147,7 @@ function KpiCard({
 
       <div className="market-kpi-heading">
         <h3>{indicator.name}</h3>
+        {officialIncome && <span className="market-kpi-year">Kết quả thực hiện năm 2026</span>}
         {indicator.description && <p>{indicator.description}</p>}
       </div>
 

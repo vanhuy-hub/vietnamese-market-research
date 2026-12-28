@@ -147,6 +147,11 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 				}
 			}
 			if rank := result.Ranking; rank != nil {
+				if rank.Indicator.Code=="income_per_capita_annual" && len(rank.Items)>0 {
+					scope:="phạm vi đã truy vấn"
+					if len(result.Areas)==1 { scope=result.Areas[0].FullName }
+					add(item.Tool,assistant.Evidence{Kind:"catalog",CatalogText:fmt.Sprintf("Thu nhập bình quân đầu người năm %d · %s · %d địa bàn có dữ liệu được xếp hạng, hiển thị %d. Không coi địa bàn thiếu dữ liệu là 0. Nguồn: %s.",rank.Year,scope,rank.Total,len(rank.Items),rank.Items[0].Source.Name)})
+				}
 				for _, row := range rank.Items {
 					observation(tools.MarketAreaReference{
 						ID: row.AreaID, Code: row.Code, Name: row.Name, FullName: row.FullName,

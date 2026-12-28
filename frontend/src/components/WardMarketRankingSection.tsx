@@ -218,6 +218,7 @@ export function WardMarketRankingSection({ ward, accessToken }: { ward: WardDeta
           </div>
           <p className="market-comparison-note">
             {selectedMetric && <>Nguồn: {selectedMetric.source_name} · {selectedMetric.period_label}. </>}
+            {effectiveKey.startsWith('annual:income_per_capita_annual:') && <>Thu nhập bình quân đầu người theo năm, không phải GRDP bình quân đầu người. </>}
             Chỉ xếp hạng đơn vị có dữ liệu; giá trị bằng nhau cùng hạng. Thiếu polygon không loại khỏi bảng xếp hạng.
           </p>
         </>}

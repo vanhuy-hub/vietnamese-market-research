@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react'
 
 import { getMarketMapLayer, getMarketRankings } from '../api/marketApi'
 import type {
+  IndicatorSource,
   MarketIndicatorSummary,
   MarketMapLayerResult,
   MarketRankingResult,
@@ -42,8 +43,13 @@ function isAbortError(error: unknown): boolean {
   return error instanceof DOMException && error.name === 'AbortError'
 }
 
-function originLabel(origin: 'direct' | 'harmonized'): string {
-  return origin === 'harmonized' ? 'Quy đổi địa giới' : 'Nguồn trực tiếp'
+function originLabel(origin: IndicatorSource['data_origin']): string {
+  switch (origin) {
+    case 'harmonized': return 'Quy đổi địa giới'
+    case 'derived_metric': return 'Chỉ tiêu hệ thống tính'
+    case 'derived_score': return 'Điểm hỗ trợ quyết định'
+    default: return 'Nguồn trực tiếp'
+  }
 }
 
 export function MarketComparisonSection({

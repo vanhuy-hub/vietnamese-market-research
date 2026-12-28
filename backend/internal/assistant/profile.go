@@ -24,7 +24,7 @@ var naturalProfile = []profileGroup{
 var economicProfile = []profileGroup{
 	{"Tăng trưởng và công nghiệp", []string{"grdp_growth_index","grdp_per_capita","industrial_production_index"}},
 	{"Doanh nghiệp", []string{"active_enterprises","newly_registered_enterprises"}},
-	{"Sức mua và bán lẻ", []string{"retail_and_service_revenue","market_count","supermarket_count","shopping_center_count"}},
+	{"Sức mua và bán lẻ", []string{"income_per_capita_annual","retail_and_service_revenue","market_count","supermarket_count","shopping_center_count"}},
 	{"Đầu tư", []string{"annual_fdi_registered_capital","fdi_active_project_stock"}},
 	{"Logistics", []string{"freight_volume","logistics_activity_score"}},
 	{"Lao động", []string{"trained_labor_rate","unemployment_rate"}},

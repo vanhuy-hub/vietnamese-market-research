@@ -23,16 +23,16 @@ WITH input AS (
            c.content, coalesce(c.page_from, 0)::integer AS page_from,
            coalesce(c.page_to, 0)::integer AS page_to,
            row_number() OVER (
-               PARTITION BY c.article_number
+               PARTITION BY CASE WHEN btrim(coalesce(c.article_number,'')) = '' THEN 'page:' || c.page_from::text ELSE 'article:' || c.article_number END
                ORDER BY c.page_from NULLS LAST, c.id
            ) AS article_chunk,
-           count(*) OVER (PARTITION BY c.article_number) AS article_chunks
+           count(*) OVER (PARTITION BY CASE WHEN btrim(coalesce(c.article_number,'')) = '' THEN 'page:' || c.page_from::text ELSE 'article:' || c.article_number END) AS article_chunks
     FROM rag.legal_chunks c JOIN rag.legal_documents d ON d.id = c.document_id
     CROSS JOIN input i
     WHERE d.id = i.doc_id AND d.ingestion_status = 'ready'
       AND btrim(c.content) <> ''
       AND (
-          (i.article = '' AND btrim(coalesce(c.article_number, '')) <> '' AND btrim(coalesce(c.article_title, '')) <> '')
+          (i.article = '' AND ((btrim(coalesce(c.article_number, '')) <> '' AND btrim(coalesce(c.article_title, '')) <> '') OR (c.chunk_type = 'preamble' AND c.page_from > 0 AND left(c.id, length(c.document_id)+6) = c.document_id || '-page-')))
           OR (i.article <> '' AND lower(btrim(c.article_number)) = lower(i.article))
       )
       AND (i.clause = '' OR lower(btrim(c.clause_number)) = lower(i.clause))
@@ -155,7 +155,7 @@ WITH conditions AS (
     FROM rag.legal_chunks c JOIN rag.legal_documents d ON d.id=c.document_id
     CROSS JOIN conditions q
     WHERE d.id=q.doc_id AND d.ingestion_status='ready'
-      AND btrim(coalesce(c.article_number,''))<>'' AND btrim(c.content)<>''
+      AND (btrim(coalesce(c.article_number,''))<>'' OR (c.chunk_type = 'preamble' AND c.page_from > 0 AND left(c.id, length(c.document_id)+6) = c.document_id || '-page-')) AND btrim(c.content)<>''
 ), keyword_top AS MATERIALIZED (
     SELECT c.id,ts_rank_cd(c.searchable,q.term_query) AS strength
     FROM eligible c CROSS JOIN conditions q
@@ -180,7 +180,7 @@ WITH conditions AS (
     FROM keyword_rank k FULL JOIN vector_rank v ON k.id=v.id
 ), best_per_article AS (
     SELECT c.id, c.heading_match, r.rank_score, row_number() OVER (
-        PARTITION BY c.article_number ORDER BY c.heading_match DESC,r.rank_score DESC,c.page_from,c.id
+        PARTITION BY CASE WHEN btrim(coalesce(c.article_number,'')) = '' THEN 'page:' || c.page_from::text ELSE 'article:' || c.article_number END ORDER BY c.heading_match DESC,r.rank_score DESC,c.page_from,c.id
     ) AS position
     FROM combined r JOIN eligible c ON c.id=r.chunk_id
 )

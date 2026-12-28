@@ -24,12 +24,32 @@ services:
       retries: 20
       start_period: 10s
 
+  db-init-roles:
+    image: postgis/postgis:16-3.5-alpine
+    restart: "no"
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      MCP_READER_PASSWORD: ${MCP_READER_PASSWORD:-}
+      MCP_DATASET_DATABASE_URL: ${MCP_DATASET_DATABASE_URL:-}
+    depends_on:
+      db:
+        condition: service_healthy
+    volumes:
+      - ./docker/postgres/init-mcp-role.sh:/scripts/init-mcp-role.sh:ro
+    entrypoint:
+      - /bin/sh
+      - /scripts/init-mcp-role.sh
+
   db-restore:
     image: postgis/postgis:16-3.5-alpine
     restart: "no"
     depends_on:
-      db:
-        condition: service_healthy
+      db-init-roles:
+        condition: service_completed_successfully
     environment:
       PGHOST: db
       PGPORT: "5432"
@@ -60,6 +80,26 @@ services:
       - -ec
     command:
       - 'exec migrate -path=/migrations -database "$$DATABASE_URL" up'
+
+  db-grant-mcp:
+    image: postgis/postgis:16-3.5-alpine
+    restart: "no"
+    environment:
+      PGHOST: db
+      PGPORT: "5432"
+      PGUSER: ${POSTGRES_USER}
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+      PGDATABASE: ${POSTGRES_DB}
+      MCP_READER_PASSWORD: ${MCP_READER_PASSWORD:-}
+      MCP_DATASET_DATABASE_URL: ${MCP_DATASET_DATABASE_URL:-}
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    volumes:
+      - ./docker/postgres/grant-mcp.sh:/scripts/grant-mcp.sh:ro
+    entrypoint:
+      - /bin/sh
+      - /scripts/grant-mcp.sh
 
   redis:
     image: redis:7-alpine
@@ -98,7 +138,7 @@ services:
       - backend_air_tmp:/app/tmp/air
       - backend_logs:/app/logs
     depends_on:
-      migrate:
+      db-grant-mcp:
         condition: service_completed_successfully
       redis:
         condition: service_healthy

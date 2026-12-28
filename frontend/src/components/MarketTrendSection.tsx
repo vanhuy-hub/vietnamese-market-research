@@ -5,6 +5,7 @@ import {
   getMarketIndicatorSeries,
 } from '../api/marketApi'
 import type {
+  IndicatorSource,
   IndicatorDefinition,
   IndicatorDimensions,
   IndicatorSeries,
@@ -96,10 +97,13 @@ function seriesName(series: IndicatorSeries, index: number): string {
   return `Chuỗi ${index + 1}`
 }
 
-function sourceOriginLabel(origin: 'direct' | 'harmonized'): string {
-  return origin === 'harmonized'
-    ? 'quy đổi địa giới 2025'
-    : 'công bố trực tiếp'
+function sourceOriginLabel(origin: IndicatorSource['data_origin']): string {
+  switch (origin) {
+    case 'harmonized': return 'quy đổi địa giới'
+    case 'derived_metric': return 'chỉ tiêu hệ thống tính'
+    case 'derived_score': return 'điểm hỗ trợ quyết định'
+    default: return 'công bố trực tiếp'
+  }
 }
 
 function LineChart({ series }: { series: IndicatorSeries[] }) {
