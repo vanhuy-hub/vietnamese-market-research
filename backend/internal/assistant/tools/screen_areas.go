@@ -50,7 +50,9 @@ type ScreenAreasInput struct {
 	AdminLevel   int16  `json:"admin_level,omitempty"`
 	ParentAreaID int64  `json:"parent_area_id,omitempty"`
 	BoundaryCode string `json:"boundary_code,omitempty"`
-	Year         int16  `json:"year,omitempty"`
+	Year         int16  `json:"year,omitempty" jsonschema:"Năm của chỉ tiêu annual; không gán năm cho bản chụp"`
+	WardType string `json:"ward_type,omitempty" jsonschema:"all, ward (phường), commune (xã), township, special_zone; phạm vi cấp xã Đà Nẵng"`
+	AllowMixedPeriods bool `json:"allow_mixed_periods,omitempty" jsonschema:"true khi người dùng chấp nhận lọc đồng thời bản chụp chưa rõ kỳ thống kê và thu nhập năm riêng; không làm chúng cùng kỳ"`
 
 	Criteria []ScreenAreaCriterionInput `json:"criteria"`
 
@@ -101,6 +103,7 @@ type ScreenAreasOutput struct {
 	Total    int64                  `json:"total"`
 	Items    []ScreenAreaItemOutput `json:"items"`
 	Snapshot *WardSnapshotScreen    `json:"snapshot,omitempty"`
+	WardScreen *WardMetricScreen `json:"ward_screen,omitempty"`
 }
 
 func (tool *ScreenAreasTool) Execute(
@@ -135,6 +138,12 @@ func (tool *ScreenAreasTool) Execute(
 	)
 	if sortCode == "" {
 		sortCode = criteria[0].IndicatorCode
+	}
+	input.WardType = strings.ToLower(strings.TrimSpace(input.WardType))
+	hasBoundaryArea := sortCode=="area"
+	for _, c := range criteria { if c.IndicatorCode=="area" { hasBoundaryArea=true } }
+	if input.AllowMixedPeriods || (input.WardType!="" && input.WardType!="all") || (input.AdminLevel==3 && input.ParentAreaID>0 && input.Year==0 && hasBoundaryArea) {
+		return tool.screenWardMetrics(ctx,input,sortCode)
 	}
 	if usesWardSnapshot(criteria, sortCode) {
 		return tool.screenWardSnapshot(ctx, input, criteria, sortCode)

@@ -1,55 +1,79 @@
-.province-ward-demography-controls {
+.province-ward-map-controls {
+  position: absolute;
+  top: 12px;
+  left: 12px;
+  z-index: 3;
+  width: min(310px, calc(100% - 68px));
+  min-width: 0;
+  display: grid;
+  gap: 8px;
+  align-items: start;
+  pointer-events: none;
+}
+.province-ward-map-controls > * { pointer-events: auto; }
+.province-ward-map-controls .market-map-selection {
+  position: static;
+  max-width: 100%;
+  width: fit-content;
+  box-sizing: border-box;
+}
+.province-ward-comparison-toolbar {
+  position: relative;
+  z-index: 4;
   display: flex;
-  gap: 14px;
-  align-items: flex-end;
+  align-items: flex-start;
+  justify-content: space-between;
   flex-wrap: wrap;
-  margin-bottom: 16px;
+  gap: 16px;
+  margin-bottom: 12px;
 }
-.province-ward-demography-switch {
-  display: flex;
-  border: 1px solid #cddbd2;
-  border-radius: 12px;
-  padding: 4px;
-  background: #f4f8f5;
+.province-ward-comparison-toolbar > .map-search-control {
+  flex: 0 1 360px;
+  margin: 0;
+  min-width: 0;
 }
-.province-ward-demography-switch button {
-  border: 0;
-  border-radius: 8px;
-  background: transparent;
-  color: #325542;
-  font: inherit;
-  font-weight: 750;
-  padding: 10px 15px;
-  cursor: pointer;
-}
-.province-ward-demography-switch button[aria-pressed="true"] {
-  background: #17613e;
-  color: white;
-}
-.province-ward-demography-switch button:focus-visible {
-  outline: 2px solid #17613e;
-  outline-offset: 2px;
-}
-.province-ward-demography-period {
+.province-ward-demography-select {
   display: grid;
   gap: 5px;
-  flex: 1;
-  min-width: min(260px, 100%);
-  color: #466554;
-  font-size: .8rem;
+  flex: 0 1 310px;
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  color: #204336;
+  font-size: .86rem;
   font-weight: 700;
 }
-.province-ward-demography-period select {
+.province-ward-demography-select select {
   width: 100%;
-  min-height: 44px;
-  border: 1px solid #cddbd2;
-  border-radius: 10px;
+  min-width: 0;
+  min-height: 38px;
+  border: 1px solid #9bbcb0;
+  border-radius: 8px;
   background: white;
   color: #173a28;
   padding: 8px 12px;
+  font: inherit;
 }
-.province-ward-demography-map {
-  min-height: clamp(500px, 72vh, 800px);
+.province-ward-demography-select select:focus-visible {
+  outline: 2px solid #17613e;
+  outline-offset: 2px;
+}
+.province-ward-comparison-workspace {
+  --ward-comparison-height: clamp(540px, 72vh, 800px);
+  display: grid;
+  grid-template-columns: minmax(0, 1.8fr) minmax(300px, .8fr);
+  align-items: start;
+  gap: 16px;
+}
+.province-ward-comparison-workspace > .province-ward-demography-map,
+.province-ward-comparison-workspace > .province-ward-demography-empty {
+  height: var(--ward-comparison-height);
+  min-height: 0;
+  box-sizing: border-box;
+}
+.province-ward-comparison-workspace > .province-ward-demography-empty {
+  display: grid;
+  align-content: center;
 }
 .province-ward-demography-map .market-map-legend > strong {
   display: block;
@@ -58,9 +82,98 @@
   color: #173a28;
 }
 .province-ward-demography-empty {
+  position: relative;
   padding: 26px;
   border: 1px dashed #cddbd2;
   border-radius: 12px;
   text-align: center;
   color: #66776d;
+}
+
+.province-ward-ranking {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  height: var(--ward-comparison-height);
+  box-sizing: border-box;
+  overflow: hidden;
+  border: 1px solid #dfe8e1;
+  border-radius: 15px;
+  background: #fff;
+  padding: 16px;
+}
+.province-ward-ranking-heading {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+}
+.province-ward-ranking-heading h3 { margin: 4px 0; color: #173a28; }
+.province-ward-ranking-heading p { margin: 0; color: #64756b; font-size: .8rem; }
+.province-ward-ranking-count {
+  padding: 6px 10px;
+  border-radius: 8px;
+  background: #edf6ef;
+  color: #17613e;
+  font-size: .78rem;
+  font-weight: 750;
+}
+.province-ward-ranking-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow: auto;
+  border: 1px solid #e2ebe4;
+  border-radius: 9px;
+}
+.province-ward-ranking-table { border-collapse: collapse; width: 100%; min-width: 255px; font-size: .82rem; }
+.province-ward-ranking-table th {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: #edf5ef;
+  color: #325542;
+  text-align: left;
+}
+.province-ward-ranking-table th,
+.province-ward-ranking-table td { padding: 10px 8px; border-bottom: 1px solid #e6eee8; }
+.province-ward-ranking-table tbody tr:hover,
+.province-ward-ranking-table tr.is-selected { background: #edf7ef; }
+.province-ward-ranking-table .ranking-number { text-align: right; font-variant-numeric: tabular-nums; }
+.province-ward-ranking-table td.ranking-number small { display: block; }
+.province-ward-ranking > .market-comparison-note { flex: 0 0 auto; margin: 10px 0 0; }
+.province-ward-ranking-table .ranking-position { color: #17613e; font-weight: 800; }
+.province-ward-ranking-table small { color: #64756b; font-size: .72rem; }
+.province-ward-ranking-table .ranking-missing { color: #78877d; }
+.province-ward-ranking-table a { color: #17613e; font-weight: 700; white-space: nowrap; }
+.ranking-ward-button {
+  display: grid;
+  gap: 3px;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: #173a28;
+  font: inherit;
+  cursor: pointer;
+}
+.ranking-ward-button:disabled { cursor: default; }
+.ranking-ward-button:focus-visible { outline: 2px solid #17613e; outline-offset: 3px; }
+
+@media (max-width: 1100px) {
+  .province-ward-comparison-workspace {
+    grid-template-columns: minmax(0, 1fr);
+    --ward-comparison-height: clamp(440px, 65vh, 720px);
+  }
+  .province-ward-ranking { height: min(620px, var(--ward-comparison-height)); }
+}
+
+@media (max-width: 700px) {
+  .province-ward-comparison-toolbar > .province-ward-demography-select,
+  .province-ward-comparison-toolbar > .map-search-control {
+    flex: 1 1 100%;
+    width: 100%;
+  }
 }

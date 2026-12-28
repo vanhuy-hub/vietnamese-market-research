@@ -150,6 +150,10 @@ func projectPlaceTool(tool string, raw json.RawMessage, add func(string, assista
 		if !decode(&r) {
 			break
 		}
+		if r.WardScreen!=nil {
+			projectWardMetricScreen(tool,r.WardScreen,add,note)
+			break
+		}
 		if snap := r.Snapshot; snap != nil {
 			projectWardScreenSnapshot(tool, snap, add, note)
 			break
@@ -255,6 +259,8 @@ func projectPlaceTool(tool string, raw json.RawMessage, add func(string, assista
 				}
 			}
 		}
+	case "analyze_area_accessibility":
+		projectAccessibility(raw, add, note)
 	case "distance_to_osm":
 		var r domains.OSMSpatialDistance
 		if decode(&r) {

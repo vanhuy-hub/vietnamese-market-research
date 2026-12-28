@@ -12,9 +12,13 @@ import (
 )
 
 func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
-	var rows []mcpagent.Evidence
+	// Keep bounded candidates per tool response before applying the shared
+	// budget. Otherwise a long first planning/legal response can exhaust
+	// the budget before demographics, competitors, or the second area.
+	const maxRows, maxBytes = 80, 120 << 10
+	var groups [][]mcpagent.Evidence
 	var notes []string
-	usedBytes, truncated := 0, false
+	groupBytes, truncated := 0, false
 	note := func(s string) {
 		if s = strings.TrimSpace(s); s == "" || len(notes) >= 16 {
 			return
@@ -26,19 +30,22 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 		notes = append(notes, s)
 	}
 	add := func(tool string, view assistant.Evidence) {
-		view.ID = fmt.Sprintf("E%d", len(rows)+1)
+		view.ID = "E80" // Conservative final ID width; assigned after selection.
 		data, err := json.Marshal(view)
 		if err != nil {
 			return
 		}
-		if len(rows) >= 80 || usedBytes+len(data) > (120<<10) {
+		group := &groups[len(groups)-1]
+		if len(*group) >= maxRows || groupBytes+len(data) > maxBytes {
 			truncated = true
 			return
 		}
-		usedBytes += len(data)
-		rows = append(rows, mcpagent.Evidence{ID: view.ID, Tool: tool, Data: data})
+		groupBytes += len(data)
+		*group = append(*group, mcpagent.Evidence{Tool: tool, Data: data})
 	}
 	for _, item := range raw {
+		groups = append(groups, nil)
+		groupBytes = 0
 		switch item.Tool {
 		case "get_area_overview":
 			projectOverview(item,add,note)
@@ -55,7 +62,19 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 			if json.Unmarshal(item.Data, &gap) == nil {
 				note(gap.Message)
 			}
-		case "search_legal_evidence":
+		case "search_legal_documents_by_topic", "search_investment_policies":
+            var hit struct {
+                Status, Message string
+                Evidence []tools.LegalEvidenceOutput `json:"evidence"`
+            }
+            if json.Unmarshal(item.Data,&hit)!=nil {continue}
+            note(hit.Message)
+            if hit.Status!="ok" && hit.Status!="partial" {continue}
+            for _, legal:=range hit.Evidence {
+                if legal.DocumentNumber=="" || strings.TrimSpace(legal.Content)=="" || legal.DateRank!=-1 || legal.AreaRank!=-1 {continue}
+                add(item.Tool,assistant.Evidence{Kind:"legal",Legal:&legal})
+            }
+        case "search_legal_evidence":
 			var hit tools.SearchLegalEvidenceOutput
 			if json.Unmarshal(item.Data, &hit) != nil {
 				continue
@@ -63,15 +82,14 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 			if hit.Status != "ok" {
 				note(hit.Clarification)
 				note("Tra cứu pháp lý: " + hit.Status)
+				if hit.RejectedEvidenceCount>0 { note(fmt.Sprintf("%d đoạn tìm thấy nhưng chưa đủ điều kiện hiệu lực/phạm vi để kết luận áp dụng; có thể tra đọc nội dung nguồn.",hit.RejectedEvidenceCount)) }
 				continue
 			}
 			for _, legal := range hit.Evidence {
 				if legal.DocumentNumber == "" || strings.TrimSpace(legal.Content) == "" {
 					continue
 				}
-				if legal.DateRank < 0 {
-					legal.EffectiveFrom = ""
-				}
+				if legal.DateRank < 0 { note("Ngày hiệu lực trong metadata chỉ là thông tin nguồn, không xác nhận đang áp dụng.") }
 				add(item.Tool, assistant.Evidence{Kind: "legal", Legal: &legal})
 			}
 
@@ -84,6 +102,8 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
                     }
                 }
             }
+        case "compare_enterprise_areas":
+            projectEnterpriseComparison(item,add,note)
         case "search_enterprises", "get_enterprise_detail", "get_enterprise_statistics", "find_enterprises_nearby":
 			projectEnterprise(item, add, note)
 		case "query_indicators":
@@ -96,7 +116,11 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 					note(string(info))
 				}
 			}
-			if result.Status != "ok" && result.Status != "partial" {
+			if len(result.WardFacts)>0 || result.WardRankCoverage!=nil {
+                projectWardMetricFacts(item.Tool,result.WardFacts,result.WardRankCoverage,add,note)
+                continue
+            }
+            if result.Status != "ok" && result.Status != "partial" {
 				note("Tra cứu chỉ tiêu: " + result.Status)
 				continue
 			}
@@ -174,8 +198,64 @@ func projectSources(raw []mcpagent.Evidence) ([]mcpagent.Evidence, []string) {
 			projectPlaceTool(item.Tool, item.Data, add, note)
 		}
 	}
-	if truncated {
+	rows, limited := selectProjectedSources(groups, maxRows, maxBytes)
+	if truncated || limited {
 		notes = append(notes, "Đã giới hạn số dòng bằng chứng; đây không phải toàn bộ kết quả.")
 	}
 	return rows, notes
+}
+
+// Allocate the shared evidence budget across actual tool responses rather
+// than allowing the first large result to monopolize it. Retain the original
+// order within and between responses for ranking/list semantics and rekey
+// only after selection. The subsequent Composer selector does relevance
+// filtering without changing the authoritative evidence returned to the bridge.
+func selectProjectedSources(groups [][]mcpagent.Evidence, maxRows, maxBytes int) ([]mcpagent.Evidence, bool) {
+	selected := make([][]bool, len(groups))
+	totalRows, totalBytes, maxGroup := 0, 0, 0
+	for i, group := range groups {
+		selected[i] = make([]bool, len(group))
+		if len(group) > maxGroup {
+			maxGroup = len(group)
+		}
+		for _, row := range group {
+			totalRows++
+			totalBytes += len(row.Data)
+		}
+	}
+	limited := totalRows > maxRows || totalBytes > maxBytes
+	usedRows, usedBytes := 0, 0
+	for pos := 0; pos < maxGroup && usedRows < maxRows; pos++ {
+		for i, group := range groups {
+			if pos >= len(group) || usedRows >= maxRows {
+				continue
+			}
+			size := len(group[pos].Data)
+			if usedBytes+size > maxBytes {
+				continue
+			}
+			selected[i][pos] = true
+			usedRows++
+			usedBytes += size
+		}
+	}
+	rows := make([]mcpagent.Evidence, 0, usedRows)
+	for i, group := range groups {
+		for pos, row := range group {
+			if !selected[i][pos] {
+				continue
+			}
+			var view assistant.Evidence
+			if json.Unmarshal(row.Data, &view) != nil {
+				continue
+			}
+			view.ID = fmt.Sprintf("E%d", len(rows)+1)
+			data, err := json.Marshal(view)
+			if err != nil {
+				continue
+			}
+			rows = append(rows, mcpagent.Evidence{ID: view.ID, Tool: row.Tool, Data: data})
+		}
+	}
+	return rows, limited
 }

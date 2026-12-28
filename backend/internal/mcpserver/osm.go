@@ -25,6 +25,8 @@ func registerOSM(s *mcp.Server, osm *services.OSMService, geo *services.Geograph
 	summary := tools.GetAreaOSMSummaryTool{Reader: osm}
 	features := tools.ListAreaOSMFeaturesTool{Reader: osm}
 	spatial := tools.OSMSpatialTool{Reader: osm}
+	accessibility := tools.AreaAccessibilityTool{GetArea:geo.GetAdminAreaByID, Nearby:osm.NearbyOSM}
+	addRead(s, "analyze_area_accessibility", "So sánh hoặc khảo sát khoảng cách đường chim bay từ điểm đại diện các địa bàn tới đối tượng OSM gần nhất theo từng loại và số đối tượng trong cùng bán kính. Dùng ID địa bàn đã resolve, cùng cấp; mặc định 5 km nếu không nêu bán kính, tối đa 25 km. Không phải tuyến đường, thời gian đi lại hay chứng minh lối vào dự án.", accessibility.Execute)
 	addRead(s, "get_area_osm_summary", "Tổng hợp hạ tầng/tài nguyên OSM trong ranh giới: số đối tượng, chiều dài/diện tích và snapshot nếu có. Không phải thống kê chính thức, quỹ đất hay xác nhận khả năng tiếp cận.", func(ctx context.Context, in areaInput) (domains.OSMSummary, error) {
 		return summary.Execute(ctx, in.Boundary, in.AreaID)
 	})

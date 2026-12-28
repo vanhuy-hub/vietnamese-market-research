@@ -67,7 +67,7 @@ export type AssistantAnswer = {
   planning_options?: string[]
   links?: Array<{ label: string; url: string }>
   conversation_state?: ConversationState
-  status: 'answered' | 'lookup_only' | 'insufficient_evidence' | 'needs_clarification' | 'needs_selection' | 'ambiguous_document' | 'unsupported' | 'planner_unavailable'
+  status: 'answered' | 'partial_answer' | 'answered_from_evidence' | 'lookup_only' | 'insufficient_evidence' | 'needs_clarification' | 'needs_selection' | 'ambiguous_document' | 'unsupported' | 'planner_unavailable'
   intent?: 'legal_lookup' | 'area_snapshot' | 'area_profile' | 'geography_lookup' | 'indicator_series' | 'indicator_comparison' | 'osm_fact'
     | 'indicator_ranking' | 'indicator_coverage' | 'indicator_definition' | 'area_screening' | 'area_highlights'
     | 'osm_feature_list' | 'osm_feature_detail' | 'osm_nearby' | 'osm_distance' | 'osm_ranking' | 'admin_area_children'
@@ -83,7 +83,7 @@ export type AssistantAnswer = {
 }
 
 const validStatuses = new Set<string>([
-  'answered', 'lookup_only', 'insufficient_evidence', 'needs_clarification', 'needs_selection', 'ambiguous_document', 'unsupported', 'planner_unavailable',
+  'answered', 'partial_answer', 'answered_from_evidence', 'lookup_only', 'insufficient_evidence', 'needs_clarification', 'needs_selection', 'ambiguous_document', 'unsupported', 'planner_unavailable',
 ])
 
 export function isAssistantAnswer(value: unknown): value is AssistantAnswer {

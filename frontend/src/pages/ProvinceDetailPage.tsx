@@ -284,13 +284,6 @@ export function ProvinceDetailPage() {
             areaID={province.id}
             groups={['population']}
           />
-          <ProvinceWardPopulationMap
-            key={province.boundary_code + ':' + province.id}
-            province={province}
-            wards={wards}
-            boundaries={wardBoundaries}
-            accessToken={accessToken}
-          />
         </>
       )}
 
@@ -317,17 +310,6 @@ export function ProvinceDetailPage() {
         <>
           <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
             areaName={province.full_name} areaID={province.id} groups={['economy', 'other']} />
-          {province.code === '48' && province.boundary_code === 'vn_admin_2025_34' && (
-            <ProvinceWardPopulationMap
-              key={province.boundary_code + ':' + province.id + ':income'}
-              province={province} wards={wards} boundaries={wardBoundaries}
-              accessToken={accessToken} mode="income" />
-          )}
-        </>
-      )}
-
-      {activeTab === 'so-sanh' && (
-        <>
           <MarketTrendSection key={province.id} areaID={province.id}
             areaName={province.full_name} indicators={availableIndicators} years={marketYears} />
           <MarketComparisonSection
@@ -339,15 +321,23 @@ export function ProvinceDetailPage() {
             indicators={availableIndicators}
             years={marketYears}
           />
-
           <MarketScreeningSection
             key={`screening-${province.id}`}
             boundaryCode={province.boundary_code}
             indicators={availableIndicators}
             years={marketYears}
           />
-
         </>
+      )}
+
+      {activeTab === 'so-sanh' && (
+        <ProvinceWardPopulationMap
+          key={province.boundary_code + ':' + province.id}
+          province={province}
+          wards={wards}
+          boundaries={wardBoundaries}
+          accessToken={accessToken}
+        />
       )}
 
       {activeTab === 'quy-hoach' && (

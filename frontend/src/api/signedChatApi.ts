@@ -2,7 +2,7 @@ import { isAssistantAnswer } from './assistantApi'
 import type { AssistantAnswer } from './assistantApi'
 
 export type SignedConversation = { id: string; title?: string }
-export type SignedMessage = { id: string | number; role: 'user' | 'assistant'; content: string; created_at?: string }
+export type SignedMessage = { id: string | number; role: 'user' | 'assistant'; content: string; citations?: unknown; created_at?: string }
 export type SignedHistory = { conversation: SignedConversation; items: SignedMessage[]; has_more: boolean; next_before_id?: string }
 
 export class SignedChatError extends Error {

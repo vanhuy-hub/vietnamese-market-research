@@ -25,7 +25,7 @@ JOIN chat.messages AS answer
     ON answer.conversation_id = c.id AND answer.reply_to_message_id = previous.id
 WHERE c.id = $2::uuid AND c.user_id = $3::uuid
   AND answer.id < current.id
-  AND answer.assistant_result->>'status' = 'answered'
+  AND answer.assistant_result->>'status' IN ('answered','partial_answer','answered_from_evidence')
 ORDER BY previous.id DESC
 LIMIT 4
 `

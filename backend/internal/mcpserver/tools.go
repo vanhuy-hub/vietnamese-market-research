@@ -96,8 +96,8 @@ func NewServer(pool *pgxpool.Pool, googleKey string, mapSearch ...*services.MapS
 			"Đà Nẵng sau sáp nhập dùng boundary_code=vn_admin_2025_34. "+
 			"Dân số bản chụp dùng danang_map_ward_population; "+
 			"mật độ bản chụp dùng danang_map_ward_population_density. "+
-			"Với hai mã bản chụp, bỏ year, không tự chọn năm thống kê. "+
-			"Không trộn chỉ tiêu theo năm và bản chụp. "+
+			"Với truy vấn chỉ gồm bản chụp, bỏ year, không tự chọn năm thống kê. "+
+			"Mặc định không trộn chỉ tiêu theo năm và bản chụp; nếu yêu cầu kết hợp dân số/mật độ bản chụp và thu nhập theo năm của Đà Nẵng, dùng allow_mixed_periods=true và year riêng cho thu nhập. Kỳ dữ liệu phải ghi riêng. ward_type=ward nếu chỉ phường, commune nếu chỉ xã, all nếu cả hai. "+
 			"gt là lớn hơn, gte là lớn hơn hoặc bằng. "+
 			"sort_indicator_code có thể khác chỉ tiêu dùng để lọc. "+
 			"Lọc toàn bộ tập trước khi sort và phân trang, limit tối đa 30 với bản chụp. "+
@@ -170,6 +170,7 @@ func NewServer(pool *pgxpool.Pool, googleKey string, mapSearch ...*services.MapS
 		})
 	})
 
+	registerLegalDiscovery(server, pool, googleKey)
 	reader := legalreader.New(queries)
 	addRead(server, "list_local_legal_documents", "Liệt kê văn bản trong hồ sơ địa phương theo mã tỉnh và bộ địa giới. Danh mục không chứng minh từng văn bản đang áp dụng.", func(ctx context.Context, in struct {
 		ProvinceCode string `json:"province_code"`
@@ -211,7 +212,7 @@ func NewServer(pool *pgxpool.Pool, googleKey string, mapSearch ...*services.MapS
 		ListWards: geography.ListWardsByProvinceCode,
 	}
 	addRead(server, "search_data_catalog", "Tìm mã chỉ tiêu thật từ tên/từ đồng nghĩa tiếng Việt. Có thể gửi tên địa bàn để nhận các năm có dữ liệu cho từng chỉ tiêu. Trả metadata, không trả số đo. Khi chưa biết mã, tra trước khi gọi query_indicators.", query.Search)
-	addRead(server, "query_indicators", "Tra chỉ tiêu: lookup, compare, series hoặc rank. Với rank xã/phường, truyền rank_parent là tên tỉnh/thành, không truyền areas. Nếu hỏi xếp hạng dân số hoặc mật độ xã/phường Đà Nẵng mà không yêu cầu năm thống kê, dùng danang_map_ward_population hoặc danang_map_ward_population_density với rank_parent=Thành phố Đà Nẵng và bỏ year. Đây là bản chụp, không phải số liệu thống kê theo năm. Các chỉ tiêu theo năm dùng mã từ catalog; không tự bịa hoặc đổi năm.", query.Query)
+	addRead(server, "query_indicators", "Tra chỉ tiêu: lookup, compare, series hoặc rank. Với rank xã/phường, truyền rank_parent là tên tỉnh/thành, không truyền areas. Nếu hỏi xếp hạng dân số hoặc mật độ xã/phường Đà Nẵng mà không yêu cầu năm thống kê, dùng danang_map_ward_population hoặc danang_map_ward_population_density với rank_parent=Thành phố Đà Nẵng và bỏ year. Đây là bản chụp, không phải số liệu thống kê theo năm. Lookup/compare xã phường dùng cùng mã bản chụp, area cho diện tích hành chính nếu không hỏi năm; allow_mixed_periods=true khi phối hợp với thu nhập năm (year chỉ cho dữ liệu annual). Rank ward_type=ward/commune/all, rank_target là tên chính xác xã/phường nếu hỏi thứ hạng riêng; không lọc sau top N. Các chỉ tiêu theo năm dùng mã từ catalog; không tự bịa hoặc đổi năm.", query.Query)
 	registerGeography(server, geography, queries)
 	registerOSM(server, osm, geography)
 	registerEnterpriseTools(server, queries)
@@ -227,7 +228,9 @@ func addRead[I, O any](server *mcp.Server, name, description string, execute fun
 		Name: name, Description: description,
 		Annotations: &mcp.ToolAnnotations{ReadOnlyHint: true, IdempotentHint: true},
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, in I) (*mcp.CallToolResult, any, error) {
-		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+		timeout := 15*time.Second
+		if name == "search_legal_documents_by_topic" || name == "search_investment_policies" { timeout = 20*time.Second }
+		ctx, cancel := context.WithTimeout(ctx, timeout)
 		defer cancel()
 		result, err := execute(ctx, in)
 		if err != nil {
