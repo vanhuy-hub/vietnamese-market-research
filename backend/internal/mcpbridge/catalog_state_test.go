@@ -11,7 +11,12 @@ import (
 func TestIndependentMCPCatalogScoping(t *testing.T) {
 	for _, tc := range []struct{ q, prior, want string }{
 		{"Nên đầu tư kho logistics tại Bắc Ninh hay Hải Phòng?", "", "advisory"},
+        {"So sánh Cẩm Lệ và Hòa Khánh để mở kho logistics", "", "advisory"},
+        {"Nên đầu tư doanh nghiệp cơ khí tại phường Cẩm Lệ hay Hòa Khánh?", "", "advisory"},
+        {"So sánh số doanh nghiệp cơ khí phường Cẩm Lệ và Hòa Khánh", "", "enterprise"},
+        {"So sánh khoảng cách đến cảng của Cẩm Lệ và Hòa Khánh", "", "osm"},
 		{"Trách nghiệm trong Luật Bảo vệ môi trường", "advisory", "legal"},
+		{"Các chính sách hỗ trợ doanh nghiệp tại Đà Nẵng", "", "legal"},
 		{"Dân số Hà Nội", "legal", "market"},
 		{"Xếp hạng 10 xã/phường Đà Nẵng có thu nhập bình quân đầu người cao nhất năm 2026", "", "market"},
 		{"Danh sách phường Đà Nẵng có thu nhập bình quân đầu người trên 60 triệu đồng/năm", "", "market"},
@@ -92,7 +97,7 @@ func TestIndependentMCPScopeOnlyStoresUnambiguousEvidence(t *testing.T) {
 func catalogTestLimit(domain string) int {
 	switch domain {
 	case "general", "advisory":
-		return 28
+		return 32
 	default:
 		return 22
 	}
@@ -102,9 +107,12 @@ func TestExpandedCatalogCapabilities(t *testing.T) {
 	required := map[string][]string{
 		"overview": {"get_area_overview", "resolve_admin_area"},
 		"market": {"query_indicators", "search_data_catalog", "screen_areas"},
+        "osm": {"analyze_area_accessibility","list_nearby_osm"},
 		"planning": {"list_planning_layers", "get_planning_coverage", "search_planning_projects", "get_planning_at_point", "query_dataset"},
-		"enterprise": {"rank_enterprise_wards", "search_enterprises", "get_enterprise_statistics", "query_dataset"},
-		"advisory": {"evaluate_investment_candidates", "search_legal_evidence", "get_area_investment_profile", "get_planning_coverage", "rank_enterprise_wards"},
+		"enterprise": {"compare_enterprise_areas","rank_enterprise_wards", "search_enterprises", "get_enterprise_statistics", "query_dataset"},
+		"legal": {"search_investment_policies","search_legal_documents_by_topic", "search_legal_evidence", "list_local_legal_documents"},
+		"general": {"search_legal_documents_by_topic", "search_legal_evidence"},
+		"advisory": {"analyze_area_accessibility","compare_enterprise_areas","search_investment_policies","search_legal_documents_by_topic", "evaluate_investment_candidates", "search_legal_evidence", "get_area_investment_profile", "get_planning_coverage", "rank_enterprise_wards"},
 	}
 	for domain, names := range required {
 		scope := toolsForDomain(domain)

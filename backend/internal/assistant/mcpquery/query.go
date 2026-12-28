@@ -14,6 +14,9 @@ type IndicatorQuery struct {
 	Operation    string   `json:"operation" jsonschema:"lookup, compare, series hoặc rank"`
 	Indicators   []string `json:"indicators" jsonschema:"Mã chỉ tiêu thật từ catalog; tối đa 6; rank nhận 1 mã"`
 	Areas        []string `json:"areas,omitempty" jsonschema:"Tên địa bàn chính xác; lookup nhận 1, compare nhận 2 đến 4, series nhận tối đa 4, rank toàn bộ tỉnh bỏ trống"`
+	WardType string `json:"ward_type,omitempty" jsonschema:"Chỉ dùng rank: all, ward (phường), commune (xã), township, special_zone; cần rank_parent Đà Nẵng"`
+	RankTarget string `json:"rank_target,omitempty" jsonschema:"Chỉ dùng rank: tên chính xác xã/phường để lấy hạng trong toàn phạm vi đã chọn, không phải top N"`
+	AllowMixedPeriods bool `json:"allow_mixed_periods,omitempty" jsonschema:"lookup/compare: true nếu yêu cầu nhiều chỉ tiêu bản chụp và annual, giữ riêng kỳ từng chỉ tiêu"`
 	RankParent   string   `json:"rank_parent,omitempty" jsonschema:"Chỉ dùng cho rank. Tên đầy đủ của tỉnh/thành có các xã/phường cần xếp hạng, ví dụ Thành phố Đà Nẵng. Bỏ trống để xếp hạng cấp tỉnh toàn quốc."`
 	BoundaryCode string   `json:"boundary_code,omitempty" jsonschema:"Bộ địa giới khác với năm thống kê; nếu bỏ trống dùng bộ active"`
 	Year         int16    `json:"year,omitempty" jsonschema:"Năm quan sát. Bỏ trống thì dùng năm chung mới nhất cho lookup/compare hoặc năm mới nhất có dữ liệu cấp tỉnh cho rank"`
@@ -42,6 +45,8 @@ type QueryResult struct {
 	Coverage        []Coverage                      `json:"coverage,omitempty"`
 	Issues          []Issue                         `json:"issues,omitempty"`
 	SnapshotRanking *WardSnapshotRanking            `json:"snapshot_ranking,omitempty"`
+	WardFacts []tools.WardMetricFact `json:"ward_facts,omitempty"`
+	WardRankCoverage *tools.WardMetricCoverage `json:"ward_rank_coverage,omitempty"`
 }
 
 func (s Service) Query(ctx context.Context, in IndicatorQuery) (QueryResult, error) {
@@ -50,6 +55,8 @@ func (s Service) Query(ctx context.Context, in IndicatorQuery) (QueryResult, err
 	out := QueryResult{Status: "invalid_request", Operation: op, BoundaryCode: boundary, Year: in.Year}
 	in.Order = strings.ToLower(strings.TrimSpace(in.Order))
 	in.RankParent = strings.TrimSpace(in.RankParent)
+	in.WardType=strings.ToLower(strings.TrimSpace(in.WardType))
+	in.RankTarget=strings.TrimSpace(in.RankTarget)
 	codes, ok := indicatorCodes(in.Indicators)
 	if !ok || len(boundary) > 100 || !validOperation(in, op, len(codes)) {
 		out.Issues = []Issue{{Code: "invalid_input", Message: "Dùng lookup (1 địa bàn), compare (2–4 địa bàn), series (khoảng năm tối đa 20 và tối đa 4 cặp địa bàn/chỉ tiêu), hoặc rank (1 mã, xếp hạng cấp tỉnh). Chỉ truyền tham số phù hợp với thao tác."}}
@@ -97,6 +104,9 @@ func (s Service) Query(ctx context.Context, in IndicatorQuery) (QueryResult, err
 
 	if op == "series" {
 		return s.series(ctx, in, out)
+	}
+	if hasWardSnapshot(out.Indicators) || (wardAreas(out.Areas) && in.Year==0 && len(out.Indicators)==1 && out.Indicators[0]=="area") || (wardAreas(out.Areas) && in.AllowMixedPeriods) {
+		return s.queryWardFacts(ctx,in,out)
 	}
 	if in.Year == 0 {
 		if len(out.Areas) != len(in.Areas) || len(out.Indicators) != len(codes) {
@@ -148,7 +158,8 @@ func validOperation(in IndicatorQuery, op string, count int) bool {
 	if op != "series" && (in.FromYear != 0 || in.ToYear != 0) {
 		return false
 	}
-	if op != "rank" && (in.Limit != 0 || in.Order != "" || in.RankParent != "") {
+	if !tools.ValidWardType(in.WardType) || len(in.RankTarget)>120 || len(in.RankParent)>120 || (op!="lookup" && op!="compare" && in.AllowMixedPeriods) {return false}
+	if op != "rank" && (in.Limit != 0 || in.Order != "" || in.RankParent != "" || in.WardType!="" || in.RankTarget!="") {
 		return false
 	}
 	n := len(in.Areas)
@@ -162,6 +173,7 @@ func validOperation(in IndicatorQuery, op string, count int) bool {
 			in.ToYear >= in.FromYear && int(in.ToYear)-int(in.FromYear) < 20
 	case "rank":
 		return n == 0 && count == 1 && in.Limit >= 0 && in.Limit <= 20 &&
+			((in.WardType=="" && in.RankTarget=="") || in.RankParent!="") &&
 			(in.Order == "" || in.Order == "asc" || in.Order == "desc")
 	default:
 		return false
@@ -301,6 +313,7 @@ func (s Service) series(ctx context.Context, in IndicatorQuery, out QueryResult)
 }
 func (s Service) rank(ctx context.Context, in IndicatorQuery, out QueryResult) (QueryResult, error) {
 	code := out.Indicators[0]
+	if (in.WardType!="" && in.WardType!="all") || in.RankTarget!="" || (code=="area" && in.RankParent!="" && in.Year==0) {return s.rankWardMetrics(ctx,in,out,code)}
 	switch code {
 	case "danang_map_ward_population", "danang_map_ward_population_density":
 		return s.rankWardSnapshot(ctx, in, out, code)

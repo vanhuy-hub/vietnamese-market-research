@@ -108,3 +108,23 @@ func TestAskWithContextAndProjectedSources(t *testing.T) {
 		})
 	if err!=nil || len(out.Claims)!=1 || len(sources)!=1 || sources[0].ID!="E2" { t.Fatalf("out=%+v sources=%+v err=%v",out,sources,err) }
 }
+
+// Claim-level parser rejection must not discard the independently valid
+// claims. Strict callers still see an error; the bridge validates survivors.
+func TestParseAnswerPreservesValidClaimOnInvalidCitation(t *testing.T) {
+	raw,err:=marshalContent("model",part{Text:`{"claims":[{"text":"Có nguồn.","sources":["E1"]},{"text":"Sai nguồn.","sources":["E999"]}],"missing":""}`})
+	if err!=nil {t.Fatal(err)}
+	out,err:=parseAnswer(raw,[]Evidence{{ID:"E1"}})
+	if err==nil || len(out.Claims)!=1 || out.Claims[0].Sources[0]!="E1" {t.Fatalf("out=%+v err=%v",out,err)}
+}
+
+func TestComposerClaimKinds(t *testing.T) {
+	raw,err:=marshalContent("model",part{Text:`{"claims":[{"kind":"fact","text":"Dân số có nguồn.","sources":["E1"]},{"kind":"recommendation","text":"Nếu ưu tiên khảo sát nhu cầu, có thể khảo sát địa bàn.","sources":["E1"]}],"missing":""}`})
+	if err!=nil {t.Fatal(err)}
+	out,err:=parseAnswer(raw,[]Evidence{{ID:"E1"}})
+	if err!=nil || len(out.Claims)!=2 || out.Claims[1].Kind!="recommendation" {t.Fatalf("out=%+v err=%v",out,err)}
+	raw,err=marshalContent("model",part{Text:`{"claims":[{"kind":"unknown","text":"Không phải loại được phép.","sources":["E1"]}],"missing":""}`})
+	if err!=nil {t.Fatal(err)}
+	out,err=parseAnswer(raw,[]Evidence{{ID:"E1"}})
+	if err==nil || len(out.Claims)!=0 {t.Fatalf("accepted invalid claim kind: %+v %v",out,err)}
+}

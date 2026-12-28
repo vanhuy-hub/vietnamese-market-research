@@ -2,6 +2,8 @@ package mcpbridge
 
 import (
 	"encoding/json"
+	"fmt"
+	"strings"
 	"testing"
 
 	"app/internal/assistant"
@@ -51,5 +53,51 @@ func TestProjectSourcesDistinguishesReadAndMissing(t *testing.T) {
 	if len(rows)!=1 || len(notes)==0 { t.Fatalf("rows=%d notes=%v",len(rows),notes) }
 	var view assistant.Evidence
 	if err := json.Unmarshal(rows[0].Data,&view); err!=nil { t.Fatal(err) }
-	if view.Legal==nil || view.Legal.EffectiveFrom!="" || view.Legal.DateRank!=-1 { t.Fatalf("incorrect legal source: %+v",view) }
+	if view.Legal==nil || view.Legal.EffectiveFrom!="2022-01-01" || view.Legal.DateRank!=-1 { t.Fatalf("incorrect legal source: %+v",view) }
+}
+
+// Regression: a large response must not starve the metrics from subsequent
+// calls, especially both wards in the user's supermarket comparison.
+func TestProjectionBudgetPreservesLaterCriteria(t *testing.T) {
+	catalogs := make([]map[string]string, 90)
+	for i := range catalogs {
+		catalogs[i] = map[string]string{"source": fmt.Sprintf("source_%d", i), "label": fmt.Sprintf("Danh mục %d", i), "description": "Dữ liệu tham khảo"}
+	}
+	income := tools.AreaIndicatorObservation{
+		IndicatorCode: "income_per_capita_annual", IndicatorName: "Thu nhập bình quân đầu người",
+		Year: 2026, Value: 94.407, Unit: "triệu đồng/người/năm",
+		Source: tools.IndicatorSourceReference{Name: "UBND thành phố Đà Nẵng"},
+	}
+	other := income
+	other.Value = 80.677
+	query := mcpquery.QueryResult{Status: "ok", Operation: "compare", Snapshots: []tools.GetAreaIndicatorsOutput{
+		{Area: tools.MarketAreaReference{ID: 2575, FullName: "Phường Hải Châu"}, Observations: []tools.AreaIndicatorObservation{income}},
+		{Area: tools.MarketAreaReference{ID: 2577, FullName: "Phường Cẩm Lệ"}, Observations: []tools.AreaIndicatorObservation{other}},
+	}}
+	rows, notes := projectSources([]mcpagent.Evidence{
+		rawTool(t, "list_enterprise_catalogs", catalogs),
+		rawTool(t, "query_indicators", query),
+	})
+	if len(rows) != 80 {
+		t.Fatalf("expected 80 rows, got %d", len(rows))
+	}
+	if !strings.Contains(strings.Join(notes, " "), "giới hạn") {
+		t.Fatal("missing truncation note")
+	}
+	areas := map[int64]bool{}
+	for i, row := range rows {
+		var view assistant.Evidence
+		if err := json.Unmarshal(row.Data, &view); err != nil {
+			t.Fatal(err)
+		}
+		if view.ID != row.ID || row.ID != fmt.Sprintf("E%d", i+1) {
+			t.Fatalf("invalid rekey: %+v", row)
+		}
+		if row.Tool == "query_indicators" && view.Area != nil && view.Observation != nil {
+			areas[view.Area.ID] = true
+		}
+	}
+	if !areas[2575] || !areas[2577] {
+		t.Fatal("later comparable income pair was lost")
+	}
 }

@@ -68,6 +68,8 @@ const intentLabel: Record<NonNullable<AssistantAnswer['intent']>, string> = {
 }
 
 const statusLabel: Record<Exclude<AssistantAnswer['status'], 'answered'>, string> = {
+  partial_answer: 'Kết quả một phần',
+  answered_from_evidence: 'Kết quả từ dữ liệu đã tra cứu',
   lookup_only: 'Kết quả tra cứu',
   needs_clarification: 'Cần làm rõ',
   needs_selection: 'Chọn văn bản',
@@ -204,7 +206,8 @@ export function AnswerContent({ answer, onChoice, evidenceJump }: {
   const legalSourceIDs = new Set(sources.filter((item) => item.legal).map((item) => item.id))
   const isLegalAnswer = answer.intent === 'legal_lookup'
   const groups = groupAnswerClaims(answer.claims ?? [])
-  const planningOptions = answer.status === 'needs_clarification' || answer.status === 'answered'
+  const completeAnswer = answer.status === 'answered' || answer.status === 'answered_from_evidence'
+  const planningOptions = answer.status === 'needs_clarification' || answer.status === 'partial_answer' || completeAnswer
     ? [...new Set(answer.planning_options?.map((option) => option.trim()))]
     : []
   const isProvinceList = answer.intent === 'province_directory' || answer.intent === 'province_mergers'
@@ -235,7 +238,7 @@ export function AnswerContent({ answer, onChoice, evidenceJump }: {
     <>
       {answer.status !== 'answered' && (
         <div className="legal-chat__answer-meta">
-          <span className="legal-chat__badge legal-chat__badge--neutral">{statusLabel[answer.status]}</span>
+          <span className={'legal-chat__badge' + (completeAnswer ? '' : ' legal-chat__badge--neutral')}>{statusLabel[answer.status]}</span>
           {answer.intent && intentLabel[answer.intent] && <span>{intentLabel[answer.intent]}</span>}
           {answer.as_of && <time dateTime={answer.as_of}>Tra cứu ngày {displayDate(answer.as_of)}</time>}
         </div>
@@ -268,7 +271,7 @@ export function AnswerContent({ answer, onChoice, evidenceJump }: {
         ))}
       </div>}
       {planningOptions.length > 0 && (
-        <ul className="legal-chat__suggestions" aria-label={answer.status === 'answered' ? 'Câu hỏi mẫu' : 'Hướng tra cứu gợi ý'}>
+        <ul className="legal-chat__suggestions" aria-label={completeAnswer ? 'Câu hỏi mẫu' : 'Hướng tra cứu gợi ý'}>
           {planningOptions.map((option) => (
             <li key={option}>
               <button type="button" disabled={!onChoice} onClick={() => onChoice?.(option)}>

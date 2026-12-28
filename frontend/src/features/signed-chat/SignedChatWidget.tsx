@@ -1,4 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react'
+import { isAssistantAnswer } from '../../api/assistantApi'
 import type { AssistantAnswer } from '../../api/assistantApi'
 import { sendSignedMessage, SignedChatError, signedChatRequest } from '../../api/signedChatApi'
 import type { SignedConversation, SignedHistory, SignedMessage } from '../../api/signedChatApi'
@@ -6,17 +7,26 @@ import { AnswerContent } from '../legal-chat/LegalChatWidget'
 import '../legal-chat/LegalChatWidget.css'
 
 type Pending = { id: string; text: string; conversationID: string | null }
+type DisplayMessage = SignedMessage & { answer?: AssistantAnswer }
+
+// Persisted history currently returns plain content and citations, but not
+// assistant_result/status or claim-to-citation mappings. Keep legacy content
+// intact and show validated sources without inventing a historical status.
+function historicalAnswer(item: SignedMessage): AssistantAnswer | undefined {
+  if (item.role !== 'assistant' || !Array.isArray(item.citations) || item.citations.length === 0) return undefined
+  const view = { status: 'answered', message: item.content, evidence: item.citations }
+  return isAssistantAnswer(view) ? view : undefined
+}
 
 export function SignedChatWidget({ onExpired }: { onExpired: () => void }) {
   const titleID = useId()
   const [open, setOpen] = useState(true)
   const [conversations, setConversations] = useState<SignedConversation[]>([])
   const [id, setId] = useState<string | null>(null)
-  const [display, setDisplay] = useState<SignedMessage[]>([])
+  const [display, setDisplay] = useState<DisplayMessage[]>([])
   const [draft, setDraft] = useState('')
   const [before, setBefore] = useState<string>()
   const [pending, setPending] = useState<Pending | null>(null)
-  const [answer, setAnswer] = useState<AssistantAnswer>()
   const [error, setError] = useState('')
   const [reading, setReading] = useState(false)
   const [sending, setSending] = useState(false)
@@ -48,7 +58,6 @@ export function SignedChatWidget({ onExpired }: { onExpired: () => void }) {
     setDisplay([])
     setBefore(undefined)
     setPending(null)
-    setAnswer(undefined)
     setError('')
     setReading(false)
     if (!conversationID) return
@@ -101,7 +110,6 @@ export function SignedChatWidget({ onExpired }: { onExpired: () => void }) {
     sendController.current = controller
     setSending(true)
     setPending(turn)
-    setAnswer(undefined)
     setError('')
     const timer = window.setTimeout(() => controller.abort('timeout'), 70_000)
     let destination = turn.conversationID
@@ -116,10 +124,9 @@ export function SignedChatWidget({ onExpired }: { onExpired: () => void }) {
       }
       const result = await sendSignedMessage(destination, turn.text, turn.id, controller.signal)
       if (controller.signal.aborted) return
-      setAnswer(result)
       const text = [result.message, ...(result.claims ?? []).map(claim => claim.text)].filter(Boolean).join('\n')
       setDisplay(items => [...items, { id: turn.id, role: 'user', content: turn.text },
-        { id: turn.id + '-answer', role: 'assistant', content: text }])
+        { id: turn.id + '-answer', role: 'assistant', content: text, answer: result }])
       setPending(null)
     } catch (cause) {
       if (sendController.current !== controller) return
@@ -150,11 +157,13 @@ export function SignedChatWidget({ onExpired }: { onExpired: () => void }) {
           </select></label>
           {before !== undefined && <button type="button" disabled={busy} onClick={() => void loadOlder()}>Tin nhắn cũ hơn</button>}
           <div role="log" aria-label="Hội thoại">
-            {display.map((item, index) => <article key={item.id} className={'legal-chat__message legal-chat__message--' + item.role}>
-              <span className="legal-chat__speaker">{item.role === 'user' ? 'Bạn' : 'Trợ lý thị trường'}</span>
-              {answer && item.role === 'assistant' && index === display.length - 1
-                ? <AnswerContent answer={answer} /> : <p>{item.content}</p>}
-            </article>)}
+            {display.map((item) => {
+              const structured = item.role === 'assistant' ? item.answer ?? historicalAnswer(item) : undefined
+              return <article key={item.id} className={'legal-chat__message legal-chat__message--' + item.role}>
+                <span className="legal-chat__speaker">{item.role === 'user' ? 'Bạn' : 'Trợ lý thị trường'}</span>
+                {structured ? <AnswerContent answer={structured} /> : <p>{item.content}</p>}
+              </article>
+            })}
             {pending && <article className="legal-chat__message legal-chat__message--user"><p>{pending.text}</p></article>}
           </div>
           {busy && <p role="status">{reading ? 'Đang tải lịch sử…' : 'Đang tra cứu…'}</p>}

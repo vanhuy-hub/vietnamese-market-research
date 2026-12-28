@@ -12,6 +12,6 @@ JOIN chat.messages AS answer
     ON answer.conversation_id = c.id AND answer.reply_to_message_id = previous.id
 WHERE c.id = sqlc.arg(conversation_id)::uuid AND c.user_id = sqlc.arg(user_id)::uuid
   AND answer.id < current.id
-  AND answer.assistant_result->>'status' = 'answered'
+  AND answer.assistant_result->>'status' IN ('answered','partial_answer','answered_from_evidence')
 ORDER BY previous.id DESC
 LIMIT 4;

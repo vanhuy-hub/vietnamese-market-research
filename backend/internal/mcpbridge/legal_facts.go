@@ -16,7 +16,7 @@ func projectLegalReader(item mcpagent.Evidence, add func(string, assistant.Evide
 		if strings.TrimSpace(doc.Number) == "" || strings.TrimSpace(doc.Title) == "" || strings.TrimSpace(excerpt) == "" { return }
 		add(item.Tool, assistant.Evidence{Kind: "legal", Legal: &tools.LegalEvidenceOutput{
 			DocumentNumber: doc.Number, DocumentTitle: doc.Title, DocumentType: doc.Type, IssuerName: doc.Issuer,
-			IssuedAt: doc.IssuedAt, SourceURL: doc.SourceURL, PDFURL: doc.PDFURL,
+			IssuedAt: doc.IssuedAt, EffectiveFrom: doc.EffectiveFrom, ValidityStatus: doc.Validity, SourceURL: doc.SourceURL, PDFURL: doc.PDFURL,
 			Article: article, Content: excerpt, PageFrom: from, PageTo: to, DateRank: -1, AreaRank: -1,
 		}})
 	}
@@ -24,6 +24,8 @@ func projectLegalReader(item mcpagent.Evidence, add func(string, assistant.Evide
 		message := location + doc.Number + " · " + doc.Title
 		if doc.Issuer != "" { message += " · Cơ quan ban hành: " + doc.Issuer }
 		if doc.IssuedAt != "" { message += " · Ngày ban hành: " + doc.IssuedAt }
+		if doc.EffectiveFrom != "" { message += " · Ngày hiệu lực theo metadata: " + doc.EffectiveFrom }
+		if doc.Validity != "" { message += " · Trạng thái metadata: " + doc.Validity }
 		message += ". Thông tin danh mục, không xác nhận hiệu lực hay phạm vi áp dụng."
 		addDocument(doc, "", message, 0, 0)
 	}
