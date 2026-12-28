@@ -1,0 +1,66 @@
+.province-ward-demography-controls {
+  display: flex;
+  gap: 14px;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+.province-ward-demography-switch {
+  display: flex;
+  border: 1px solid #cddbd2;
+  border-radius: 12px;
+  padding: 4px;
+  background: #f4f8f5;
+}
+.province-ward-demography-switch button {
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: #325542;
+  font: inherit;
+  font-weight: 750;
+  padding: 10px 15px;
+  cursor: pointer;
+}
+.province-ward-demography-switch button[aria-pressed="true"] {
+  background: #17613e;
+  color: white;
+}
+.province-ward-demography-switch button:focus-visible {
+  outline: 2px solid #17613e;
+  outline-offset: 2px;
+}
+.province-ward-demography-period {
+  display: grid;
+  gap: 5px;
+  flex: 1;
+  min-width: min(260px, 100%);
+  color: #466554;
+  font-size: .8rem;
+  font-weight: 700;
+}
+.province-ward-demography-period select {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #cddbd2;
+  border-radius: 10px;
+  background: white;
+  color: #173a28;
+  padding: 8px 12px;
+}
+.province-ward-demography-map {
+  min-height: clamp(500px, 72vh, 800px);
+}
+.province-ward-demography-map .market-map-legend > strong {
+  display: block;
+  margin-bottom: 8px;
+  font-size: .78rem;
+  color: #173a28;
+}
+.province-ward-demography-empty {
+  padding: 26px;
+  border: 1px dashed #cddbd2;
+  border-radius: 12px;
+  text-align: center;
+  color: #66776d;
+}

@@ -3,6 +3,7 @@ package search
 import (
 	"context"
 	"net/url"
+	"strconv"
 	"strings"
 	"time"
 
@@ -65,6 +66,9 @@ func retrieveDocumentSource(ctx context.Context, db *pgxpool.Pool, options Optio
 		if mode == AnswerSourceOverview {
 			heading := "Điều " + row.ArticleNumber + ". " + row.ArticleTitle
 			content = heading
+			if row.ArticleNumber == "" {
+				content = "Trang PDF " + strconv.Itoa(int(row.PageFrom)) + " · Trích xuất theo trang; bảng biểu có thể mất định dạng, cần đối chiếu PDF.\n" + previewSourceText(row.Content)
+			}
 			if row.ArticleNumber == "1" {
 				if excerpt := previewSourceText(strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(row.Content), heading))); excerpt != "" {
 					content += "\n" + excerpt
@@ -97,7 +101,6 @@ func previewSourceText(text string) string {
 	}
 	return strings.Join(words[:85], " ") + "…"
 }
-
 
 // Topic reads are bibliographic queries: no eligible language can be inferred
 // from their score. When query embedding is unavailable, still try local text.
@@ -136,6 +139,11 @@ func retrieveSourceTopic(ctx context.Context, db *pgxpool.Pool, options Options)
 				source = ""
 			}
 			heading := "Điều " + row.ArticleNumber
+			excerpt := previewSourceText(row.Content)
+			if row.ArticleNumber == "" {
+				heading = "Trang PDF " + strconv.Itoa(int(row.PageFrom)) + " · Trích xuất theo trang; bảng biểu có thể mất định dạng, cần đối chiếu PDF."
+				excerpt = row.Content
+			}
 			if row.ClauseNumber != "" {
 				heading += ", khoản " + row.ClauseNumber
 			}
@@ -143,10 +151,10 @@ func retrieveSourceTopic(ctx context.Context, db *pgxpool.Pool, options Options)
 				heading += " · " + row.ArticleTitle
 			}
 			hits = append(hits, Evidence{
-				Score: 1.0 / float64(61+i),
+				Score:   1.0 / float64(61+i),
 				ChunkID: row.ChunkID, DocumentID: row.DocumentID, Number: row.DocumentNumber, Title: row.DocumentTitle,
 				Kind: row.DocumentType, IssuerName: row.IssuerName, Article: row.ArticleNumber, Clause: row.ClauseNumber,
-				Content: heading + "\n" + previewSourceText(row.Content),
+				Content:  heading + "\n" + excerpt,
 				PageFrom: int(row.PageFrom), PageTo: int(row.PageTo), Status: row.ValidityStatus,
 				EffectiveFrom: row.EffectiveFrom, SourceURL: source, PDFURL: pdf, DateRank: -1, AreaRank: -1,
 			})
@@ -154,21 +162,33 @@ func retrieveSourceTopic(ctx context.Context, db *pgxpool.Pool, options Options)
 		return hits, nil
 	}
 	hits, err := find(retrievalText, vector)
-	if err != nil { return Result{}, err }
-	if original := normalizeQuestion(options.Question); !strings.EqualFold(original,retrievalText) && queryCtx.Err() == nil {
+	if err != nil {
+		return Result{}, err
+	}
+	if original := normalizeQuestion(options.Question); !strings.EqualFold(original, retrievalText) && queryCtx.Err() == nil {
 		if extra, lookupErr := find(original, ""); lookupErr == nil {
 			// Existing source query caps each channel; keep a single excerpt per article.
-			for i := range extra { extra[i].Score = 0 }
+			for i := range extra {
+				extra[i].Score = 0
+			}
 			hits = addOriginalKeywordRanks(hits, extra)
 			sortEvidence(hits)
 		}
 	}
 	seen := make(map[string]bool, len(hits))
 	for _, hit := range hits {
-		if seen[hit.Article] { continue }
-		seen[hit.Article] = true
+		key := hit.Article
+		if key == "" {
+			key = "page:" + strconv.Itoa(hit.PageFrom)
+		}
+		if seen[key] {
+			continue
+		}
+		seen[key] = true
 		out.Evidence = append(out.Evidence, hit)
-		if len(out.Evidence) == 6 { break }
+		if len(out.Evidence) == 6 {
+			break
+		}
 	}
 	assignCitationIDs(out.Evidence)
 	return out, nil
@@ -183,23 +203,30 @@ func sourceTopicQuery(options Options) (string, []string) {
 	}
 	const responsibility = "trách nhiệm của doanh nghiệp"
 	original := strings.ToLower(options.Question)
-	aliases := []string{responsibility,"trách nhiệm doanh nghiệp","trách nghiệm của doanh nghiệp",
-		"trách nghiệm doanh nghiệp","trắc nghiệm của doanh nghiệp","trắc nghiệm doanh nghiệp",
-		"trach nghiem cua doanh nghiep","trach nghiem doanh nghiep","trac nghiem cua doanh nghiep","trac nghiem doanh nghiep"}
+	aliases := []string{responsibility, "trách nhiệm doanh nghiệp", "trách nghiệm của doanh nghiệp",
+		"trách nghiệm doanh nghiệp", "trắc nghiệm của doanh nghiệp", "trắc nghiệm doanh nghiệp",
+		"trach nghiem cua doanh nghiep", "trach nghiem doanh nghiep", "trac nghiem cua doanh nghiep", "trac nghiem doanh nghiep"}
 	matched := false
 	for _, alias := range aliases {
-		if strings.Contains(original,alias) { matched = true; break }
+		if strings.Contains(original, alias) {
+			matched = true
+			break
+		}
 	}
-	if !matched { return query,nil }
+	if !matched {
+		return query, nil
+	}
 	for _, narrower := range []string{"chất thải", "tái chế", "nhập khẩu", "giấy phép", "đánh giá tác động", "sự cố", "quan trắc", "bồi thường"} {
-		if strings.Contains(original,narrower) { return query,nil }
+		if strings.Contains(original, narrower) {
+			return query, nil
+		}
 	}
 	for _, alias := range aliases[1:] {
-		if lower := strings.ToLower(query); strings.Contains(lower,alias) {
-			query = strings.ReplaceAll(lower,alias,responsibility)
+		if lower := strings.ToLower(query); strings.Contains(lower, alias) {
+			query = strings.ReplaceAll(lower, alias, responsibility)
 			break
 		}
 	}
 
-	return query, []string{"cơ sở sản xuất, kinh doanh, dịch vụ","trách nhiệm tái chế","trách nhiệm thu gom, xử lý chất thải"}
+	return query, []string{"cơ sở sản xuất, kinh doanh, dịch vụ", "trách nhiệm tái chế", "trách nhiệm thu gom, xử lý chất thải"}
 }

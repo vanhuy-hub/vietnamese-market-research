@@ -163,7 +163,10 @@ func projectPlaceTool(tool string, raw json.RawMessage, add func(string, assista
 		for _, item := range r.Items {
 			a := tools.MarketAreaReference{ID: item.AreaID, Code: item.Code, Name: item.Name, FullName: item.FullName, BoundaryCode: r.Boundary.Code, BoundaryName: r.Boundary.Name}
 			for _, v := range item.Values {
-				observation(a, tools.AreaIndicatorObservation{IndicatorCode: v.IndicatorCode, Year: r.Year, Value: v.Value, Unit: v.Unit, Source: v.Source}, "")
+				name:=""
+				for _, criterion:=range r.Criteria { if criterion.Indicator.Code==v.IndicatorCode { name=criterion.Indicator.Name; break } }
+				if name=="" && r.SortIndicator.Code==v.IndicatorCode { name=r.SortIndicator.Name }
+				observation(a, tools.AreaIndicatorObservation{IndicatorCode: v.IndicatorCode, IndicatorName:name, Year: r.Year, Value: v.Value, Unit: v.Unit, Source: v.Source}, "")
 			}
 		}
 	case "get_area_osm_summary":

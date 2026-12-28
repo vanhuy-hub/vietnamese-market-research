@@ -13,6 +13,9 @@ func TestIndependentMCPCatalogScoping(t *testing.T) {
 		{"Nên đầu tư kho logistics tại Bắc Ninh hay Hải Phòng?", "", "advisory"},
 		{"Trách nghiệm trong Luật Bảo vệ môi trường", "advisory", "legal"},
 		{"Dân số Hà Nội", "legal", "market"},
+		{"Xếp hạng 10 xã/phường Đà Nẵng có thu nhập bình quân đầu người cao nhất năm 2026", "", "market"},
+		{"Danh sách phường Đà Nẵng có thu nhập bình quân đầu người trên 60 triệu đồng/năm", "", "market"},
+		{"Giới thiệu thành phố Đà Nẵng", "", "overview"},
 		{"Mã tỉnh Bắc Ninh sau sát nhập", "market", "geography"},
 		{"Bệnh viện quanh sân bay Nội Bài", "", "osm"},
 		{"Còn năm 2024?", "market", "market"},
@@ -23,7 +26,7 @@ func TestIndependentMCPCatalogScoping(t *testing.T) {
 			t.Errorf("%q: got %s, want %s", tc.q, got, tc.want)
 		}
 		scope := toolsForDomain(got)
-		if len(scope) > 22 || !scope["resolve_admin_area"] || scope["execute_sql"] {
+		if len(scope) > catalogTestLimit(got) || !scope["resolve_admin_area"] || scope["execute_sql"] {
 			t.Errorf("%s: wrong bounded tools: %v", got, scope)
 		}
 		if got == "market" && scope["search_legal_evidence"] {
@@ -79,5 +82,37 @@ func TestIndependentMCPScopeOnlyStoresUnambiguousEvidence(t *testing.T) {
 	scope = verifiedScope([]assistant.Evidence{a, b})
 	if scope.Year != 0 || scope.BoundaryCode != "" || scope.DocumentNumber != "" {
 		t.Fatalf("mixed scope carried forward: %+v", scope)
+	}
+}
+
+
+// The general and advisory catalogs intentionally cover multiple domains;
+// their cap grows only with reviewed read-only tools. Focused catalogs keep
+// their original 22-tool budget and retain the strict allowlist.
+func catalogTestLimit(domain string) int {
+	switch domain {
+	case "general", "advisory":
+		return 28
+	default:
+		return 22
+	}
+}
+
+func TestExpandedCatalogCapabilities(t *testing.T) {
+	required := map[string][]string{
+		"overview": {"get_area_overview", "resolve_admin_area"},
+		"market": {"query_indicators", "search_data_catalog", "screen_areas"},
+		"planning": {"list_planning_layers", "get_planning_coverage", "search_planning_projects", "get_planning_at_point", "query_dataset"},
+		"enterprise": {"rank_enterprise_wards", "search_enterprises", "get_enterprise_statistics", "query_dataset"},
+		"advisory": {"evaluate_investment_candidates", "search_legal_evidence", "get_area_investment_profile", "get_planning_coverage", "rank_enterprise_wards"},
+	}
+	for domain, names := range required {
+		scope := toolsForDomain(domain)
+		for _, name := range names {
+			if !scope[name] { t.Errorf("%s missing required tool %s",domain,name) }
+		}
+		if len(scope)>catalogTestLimit(domain) || scope["execute_sql"] || scope["delete_data"] {
+			t.Errorf("%s invalid expanded catalog: %v",domain,scope)
+		}
 	}
 }

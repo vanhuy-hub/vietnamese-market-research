@@ -29,7 +29,7 @@ function iconKind(code: string, domain: string): IconKind {
   if (/area|density|land/.test(value)) return 'area'
   if (/industry|industrial|manufacturing/.test(value)) return 'industry'
   if (/education|school|student/.test(value)) return 'education'
-  if (/economy|economic|grdp|trade|retail|revenue|market/.test(value)) {
+  if (/economy|economic|grdp|trade|retail|revenue|market|income/.test(value)) {
     return 'economy'
   }
   return 'trend'

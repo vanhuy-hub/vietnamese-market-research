@@ -197,7 +197,7 @@ func (t Toolset) localityOverview(ctx context.Context, route Route, area AreaCon
 		statistics, err = t.profileIndicators(gctx, area, []profileGroup{
 			{"Dân cư và diện tích", []string{"population", "population_density", "area"}},
 			{"Tự nhiên và thổ nhưỡng", []string{"annual_precipitation", "soil_ph_h2o_0_5cm"}},
-			{"Kinh tế và đầu tư", []string{"grdp_per_capita", "active_enterprises", "annual_fdi_registered_capital", "retail_and_service_revenue"}},
+			{"Kinh tế và đầu tư", []string{"income_per_capita_annual", "grdp_per_capita", "active_enterprises", "annual_fdi_registered_capital", "retail_and_service_revenue"}},
 		}, route.Year)
 		return err
 	})

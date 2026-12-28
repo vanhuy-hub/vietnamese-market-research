@@ -11,6 +11,7 @@ import (
 	"os"
 	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 )
 
@@ -61,6 +62,7 @@ func run() error {
 		1000,
 		"Số token tối đa trong một chunk",
 	)
+	pageChunks := flag.Bool("page-chunks", false, "Chia theo trang PDF, không suy diễn Điều/Khoản")
 	flag.Parse()
 
 	if *inputPath == "" {
@@ -71,23 +73,21 @@ func run() error {
 		return errors.New("document-id is required")
 	}
 
-	input, err := readTextInput(*inputPath)
+	input, err := readTextInput(*inputPath, *pageChunks)
 	if err != nil {
 		return fmt.Errorf("read input: %w", err)
 	}
 
-	document, err := legal.ParseDocument(legal.Document{
-		ID:     *documentID,
-		Number: *documentNumber,
-		Title:  *documentTitle,
-		Text:   input.Text,
-		Pages:  input.Pages,
-	})
-
-	if err != nil {
-		return fmt.Errorf("parse legal document: %w", err)
+	document := legal.Document{
+		ID: *documentID, Number: *documentNumber, Title: *documentTitle,
+		Text: input.Text, Pages: input.Pages,
 	}
-
+	if !*pageChunks {
+		document, err = legal.ParseDocument(document)
+		if err != nil {
+			return fmt.Errorf("parse legal document: %w", err)
+		}
+	}
 	counter, err := tokenizer.NewCounter()
 	if err != nil {
 		return err
@@ -100,7 +100,12 @@ func run() error {
 		return err
 	}
 
-	chunks, err := legalChunker.ChunkDocument(document)
+	var chunks []chunker.Chunk
+	if *pageChunks {
+		chunks, err = legalChunker.ChunkPages(document)
+	} else {
+		chunks, err = legalChunker.ChunkDocument(document)
+	}
 
 	if err != nil {
 		return fmt.Errorf("chunk legal document: %w", err)
@@ -132,13 +137,16 @@ type textInput struct {
 	Pages []legal.PageSpan
 }
 
-func readTextInput(path string) (textInput, error) {
+func readTextInput(path string, pageMode bool) (textInput, error) {
 	info, err := os.Stat(path)
 	if err != nil {
 		return textInput{}, err
 	}
 
 	if !info.IsDir() {
+		if pageMode {
+			return textInput{}, errors.New("page-chunks requires a per-page text directory")
+		}
 		data, err := os.ReadFile(path)
 		if err != nil {
 			return textInput{}, err
@@ -181,6 +189,32 @@ func readTextInput(path string) (textInput, error) {
 	}
 
 	sort.Strings(files)
+	pageNumber := func(file string) (int, error) {
+		name := filepath.Base(file)
+		name = strings.TrimSuffix(name, filepath.Ext(name))
+		if !strings.HasPrefix(name, "page-") {
+			return 0, fmt.Errorf("invalid page filename %s", file)
+		}
+		n, err := strconv.Atoi(strings.TrimPrefix(name, "page-"))
+		if err != nil || n < 1 {
+			return 0, fmt.Errorf("invalid page number %s", file)
+		}
+		return n, nil
+	}
+	if pageMode {
+		seen := map[int]bool{}
+		for _, f := range files {
+			n, err := pageNumber(f)
+			if err != nil {
+				return textInput{}, err
+			}
+			if seen[n] {
+				return textInput{}, fmt.Errorf("duplicate page %d", n)
+			}
+			seen[n] = true
+		}
+		sort.Slice(files, func(i, j int) bool { a, _ := pageNumber(files[i]); b, _ := pageNumber(files[j]); return a < b })
+	}
 
 	var builder strings.Builder
 	pages := make([]legal.PageSpan, 0, len(files))
@@ -205,8 +239,12 @@ func readTextInput(path string) (textInput, error) {
 		builder.WriteString(pageText)
 		end := builder.Len()
 
+		number := index + 1
+		if pageMode {
+			number, _ = pageNumber(file)
+		}
 		pages = append(pages, legal.PageSpan{
-			Number:      index + 1,
+			Number:      number,
 			StartOffset: start,
 			EndOffset:   end,
 		})

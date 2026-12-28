@@ -235,8 +235,16 @@ export function WardDetailPage() {
 
       {activeTab === 'kinh-te' && (marketError
         ? <ProfileEmptySection title="Không tải được chỉ tiêu" description="Hãy thử lại sau. Không sử dụng số liệu cấp tỉnh thay cho cấp xã." />
-        : <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
-            areaName={ward.full_name} areaID={ward.id} groups={['economy','other']} />
+        : <>
+            <ProvinceKpiSection overview={indicatorOverview} years={marketYears}
+              areaName={ward.full_name} areaID={ward.id} groups={['economy','other']} />
+            {parentCode === '48' && ward.boundary_code === 'vn_admin_2025_34' &&
+              indicatorOverview?.year === 2026 &&
+              !indicatorOverview.indicators.some(indicator => indicator.code === 'income_per_capita_annual') && (
+                <ProfileEmptySection title="Chưa có thu nhập bình quân đầu người năm 2026"
+                  description="Kho dữ liệu chưa có chỉ tiêu thu nhập của địa bàn này theo kỳ đang xem. Không dùng số liệu của xã/phường khác hoặc số liệu GRDP thay thế." />
+              )}
+          </>
       )}
 
       {activeTab === 'so-sanh' && (

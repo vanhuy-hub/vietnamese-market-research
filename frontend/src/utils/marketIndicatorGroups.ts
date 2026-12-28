@@ -78,6 +78,13 @@ const groupDefinitions: MarketIndicatorGroupDefinition[] = [
       'Tổng hợp sức mua, doanh nghiệp và các ngành tạo động lực tăng trưởng địa phương.',
     subgroups: [
       {
+        key: 'resident-income',
+        title: 'Thu nhập dân cư',
+        description: 'Thu nhập bình quân đầu người theo năm, không phải GRDP bình quân đầu người.',
+        iconCode: 'income_per_capita_annual',
+        iconDomain: 'economy',
+      },
+      {
         key: 'economy-overview',
         title: 'Tổng quan kinh tế',
         description: 'GRDP, sức mua và các điểm đánh giá tổng hợp.',
@@ -180,6 +187,7 @@ function subgroupKey(indicator: AreaIndicatorItem): string {
   if (domain === 'climate' || /rain|precipitation|weather/.test(code)) {
     return 'climate'
   }
+  if (code === 'income_per_capita_annual') return 'resident-income'
   if (domain === 'education') return 'education'
   if (domain === 'population_labor' || domain === 'population') {
     return 'population-labor'
